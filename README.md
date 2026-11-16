@@ -2,7 +2,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![Project type](https://img.shields.io/badge/Project-discrete--event_simulation-7C3AED)
-![Team](https://img.shields.io/badge/Team-2_people-0891B2)
+![Team](https://img.shields.io/badge/Team-3_people-0891B2)
 ![Status](https://img.shields.io/badge/Status-planning%3B_implementation_pending-F59E0B)
 
 Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of Two Choices (P2C)** in a heterogeneous edge-computing system. The goal is a correct, reproducible comparison of response times and deadline violations—not to invent a new routing algorithm or make one policy win.
@@ -25,7 +25,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 3. [Routing policies](#3-routing-policies)
 4. [Implementation structure and interfaces](#4-implementation-structure-and-interfaces)
 5. [Environment and commands](#5-environment-and-commands)
-6. [Two-person work split](#6-two-person-work-split)
+6. [Three-person work split](#6-three-person-work-split)
 7. [Step-by-step implementation plan](#7-step-by-step-implementation-plan)
 8. [Validation and automated tests](#8-validation-and-automated-tests)
 9. [Experiment protocol and statistics](#9-experiment-protocol-and-statistics)
@@ -194,7 +194,7 @@ edge-computing-project/
 
 ### 4.2 Agree on these interfaces first
 
-🟡 Both contributors should approve these contracts before working independently:
+🟡 All three contributors should approve these contracts before working independently:
 
 - **Task specification:** immutable `task_id`, `arrival_time`, `source`, `workload`, `data_mb`. Assign IDs in external-arrival order, starting at zero.
 - **Task result:** task specification plus `destination`, all lifecycle timestamps, `transfer_time`, `service_time`, `waiting_time`, `response_time`, and `is_measured`.
@@ -267,7 +267,7 @@ After agreeing on a working dependency set, capture exact versions:
 .\.venv\Scripts\python.exe -m pip freeze --exclude-editable > requirements-lock.txt
 ```
 
-The second contributor should create a fresh environment, install the lock file, then install the local package without re-resolving its dependencies:
+The other two contributors should each create a fresh environment, install the lock file, then install the local package without re-resolving its dependencies:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
@@ -300,38 +300,39 @@ The second contributor should create a fresh environment, install the lock file,
 
 Make output handling explicit: fail if a run directory already contains results unless an intentional `--overwrite` option is given. Smoke runs and final runs must never be mixed.
 
-## 6. Two-person work split
+## 6. Three-person work split
 
-Split by stable module boundaries so both people can work in parallel without repeatedly editing the same files.
+Split by stable module boundaries so all three people can work in parallel without repeatedly editing the same files. Each person owns implementation, tests, and documentation for their area—not just coding or report writing alone.
 
-| Area | Person 1 — simulation and policies | Person 2 — experiments and analysis |
-| --- | --- | --- |
-| Core ownership | `models.py`, `workload.py`, `policies.py`, `simulator.py` | `config.py`, `metrics.py`, `experiments.py`, `validation.py`, `plotting.py`, `__main__.py` |
-| Tests | `test_simulator.py`, `test_policies.py`, `test_workload.py` | `test_metrics.py`, `test_experiments.py`, CLI/config checks |
-| Scientific responsibility | Event ordering, FIFO, transfer overlap, unfinished counts, deterministic task replay | Warm-up/cohort handling checks, M/M/1 comparison, statistics, paired runs, figures |
-| Writing | Model, event engine, policy definitions, implementation details | Experimental setup, validation table, results, limitations |
-| Cross-review | Review formulas, aggregation, plots, and interpretation | Review routing, event processing, lifecycle and stopping rules |
+| Area | Person 1 — simulation engine | Person 2 — routing and experiment orchestration | Person 3 — validation and analysis |
+| --- | --- | --- | --- |
+| Core ownership | `models.py`, `simulator.py` | `workload.py`, `policies.py`, `config.py`, `experiments.py`, `__main__.py` | `metrics.py`, `validation.py`, `plotting.py` |
+| Tests | `test_simulator.py`: event ordering, FIFO, transfers, lifecycle, stopping logic | `test_policies.py`, `test_workload.py`, `test_experiments.py`, CLI/config checks | `test_metrics.py`, analytical-validation checks, summary and plotting checks |
+| Scientific responsibility | Resource state, unfinished counts, transfer overlap, warm-up state preservation, measured-cohort completion | Correct policies, replayable task streams, independent routing RNGs, paired replications, configuration snapshots | M/M/1 comparison, per-run statistics, sample SDs, warm-up sensitivity analysis, figures and interpretation |
+| Writing | System model, event engine, lifecycle and stopping rules | Routing definitions, experimental setup, seed scheme, execution instructions | Validation table, results, uncertainty, limitations; assemble the report |
+| Cross-review | Review Person 2's policy counts, task streams, and replication setup | Review Person 3's formulas, aggregation, and reproducible analysis commands | Review Person 1's event ordering, FIFO behavior, and measurement boundaries |
 
 ### Shared setup and integration ownership
 
 - **Together:** read the assignment and referenced sections; approve the model, interfaces, measurement boundary, and seed scheme.
 - **Person 1:** initially create `pyproject.toml`, `.gitignore`, package scaffolding, and shared model types; announce interface changes before making them.
-- **Person 2:** initially create configuration files, the dependency lock after setup, and the report skeleton. Own README updates after both approve the plan.
-- **Together:** hand-check a tiny trace, inspect M/M/1 results, choose final warm-up and sample sizes, run a clean reproduction, and review conclusions.
-- **Both must understand the full pipeline** and be able to explain why a result is credible.
+- **Person 2:** initially create configuration files and the dependency lock after setup. Own CLI integration and the final experiment runner.
+- **Person 3:** initially create the report skeleton and hand-calculated metric fixtures. Own README updates after all three approve the plan, and assemble report sections supplied by the others.
+- **Together:** hand-check a tiny trace, inspect M/M/1 results, choose final warm-up and sample sizes, run clean reproductions, and review conclusions.
+- **All three must understand the full pipeline** and be able to explain why a result is credible.
 
 ### Dependency-aware sequence
 
-| Stage | Person 1 | Person 2 | Exit condition |
-| --- | --- | --- | --- |
-| 1. Shared foundation | Scaffold package; define task/result interfaces | Define config and output schemas; draft report outline | Both agree on contracts; package installs |
-| 2. Parallel implementation | Engine, workload generation, three policies, deterministic tests | Metrics on hand-built records, config loader, CLI shell, plotting on clearly labeled test fixtures | Components pass their own tests |
-| 3. Integration | Connect engine to experiment runner; fix model defects | Connect replication orchestration and M/M/1 validation | Tiny trace and single-cloudlet checks pass |
-| 4. Pilot | Check state invariants, speed, reproducibility | Check warm-up, sample size, seed spread, output completeness | Both approve a frozen experiment protocol |
-| 5. Final study | Independently audit a reproduction and implementation description | Execute matrix, aggregate, plot, draft findings | 75 valid run-level records and required outputs |
-| 6. Review | Review analysis and final report | Review engine and final commands | Clean-environment reproduction and checklist complete |
+| Stage | Person 1 | Person 2 | Person 3 | Exit condition |
+| --- | --- | --- | --- | --- |
+| 1. Shared foundation | Scaffold package; define task/result interfaces | Define configuration and seed-stream contracts | Define metric/output schemas; draft report outline | All three agree on contracts; package installs |
+| 2. Parallel implementation | Engine, transfers, FIFO, measurement/stopping logic, deterministic tests | Workload generator, three policies, config loader, CLI shell, replication runner | Metrics on hand-built records, M/M/1 validation harness, plotting on clearly labeled test fixtures | Components pass their own tests |
+| 3. Integration | Expose engine results through the agreed interface; fix model defects | Connect policies, task streams, engine, and replication runner | Connect metrics and analytical validation; verify saved outputs | Tiny trace and single-cloudlet checks pass |
+| 4. Pilot | Check state invariants, boundary behavior, and runtime | Run pilot matrix; verify paired inputs, seeds, and output completeness | Assess validation error, warm-up sensitivity, sample size, and seed spread | All three approve a frozen experiment protocol |
+| 5. Final study | Independently audit a reproduction; write engine/model section | Execute the full matrix; save metadata; write policy/setup sections | Aggregate saved metrics, generate plots/tables, draft findings | 75 valid run-level records and required outputs |
+| 6. Review | Review routing/orchestration and analysis conclusions | Review statistics, figures, and final commands | Review engine semantics and assemble the reviewed report | Clean-environment reproduction and checklist complete |
 
-🟢 Person 2 can build analysis against small, explicitly artificial fixtures while the engine is unfinished. Never present those fixtures as simulation results.
+🟢 Person 2 can develop policies against controlled count vectors and the runner against a stub engine. Person 3 can build analysis against small, explicitly artificial fixtures while the engine is unfinished. Never present those fixtures as simulation results.
 
 ## 7. Step-by-step implementation plan
 
@@ -342,7 +343,7 @@ Split by stable module boundaries so both people can work in parallel without re
 - [ ] Choose a shared seed scheme and the configuration format.
 - [ ] Create the package, environment, config files, `.gitignore`, and report outline.
 
-**Checkpoint:** both contributors can explain the difference between external arrival, data-ready time, computation waiting, and total response time.
+**Checkpoint:** all three contributors can explain the difference between external arrival, data-ready time, computation waiting, and total response time.
 
 ### Step 2 — Implement deterministic simulation mechanics
 
@@ -610,7 +611,7 @@ State the limitations: synthetic independent inputs, fixed capacities, independe
 - Keep seed identifiers and final configuration fixed after the pilot. If a bug requires rerunning, regenerate every affected comparison and note the reason.
 - Record the code revision alongside final outputs, and note any uncommitted changes. Do not assume every checkout has Git metadata.
 - Regenerate tables and figures from CSVs so numbers cannot drift between code and report.
-- Recreate the environment from the lock file on the other contributor's machine and verify matching numerical outputs. Plot-file bytes and runtime need not match exactly.
+- Recreate the environment from the lock file on both other contributors' machines and verify matching numerical outputs. Plot-file bytes and runtime need not match exactly.
 
 🟢 For the first implementation, prefer sequential runs. Only add parallel execution if runtime warrants it; keep seeds assigned by experiment identifiers, not execution order. Optimize after profiling, without weakening model semantics or reducing the required sample just to get faster results.
 
@@ -646,7 +647,7 @@ State the limitations: synthetic independent inputs, fixed capacities, independe
 - [ ] The validation table, three plots, violation-count table, and seed spread are included.
 - [ ] Figures are readable, consistently colored, and clear without color alone.
 - [ ] Conclusions are supported by the data and explain uncertainty and limitations.
-- [ ] Both contributors have reviewed the full project and reproduced the workflow.
+- [ ] All three contributors have reviewed the full project and reproduced the workflow.
 
 ---
 
