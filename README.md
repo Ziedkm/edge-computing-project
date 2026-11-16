@@ -153,7 +153,10 @@ flowchart TD
 
 ### 4.1 Proposed repository layout
 
-Create this structure during implementation; it is not present yet:
+The shared foundation is implemented: packaging, configuration loading, task/result
+records, a configuration-check CLI, and tests. The layout below is the target;
+`workload.py`, `policies.py`, `simulator.py`, `metrics.py`, `experiments.py`,
+`validation.py`, and `plotting.py` are not implemented yet.
 
 ```text
 edge-computing-project/
@@ -169,7 +172,7 @@ edge-computing-project/
 ├── src/
 │   └── edge_sim/
 │       ├── __init__.py
-│       ├── __main__.py       # Command-line entry point
+│       ├── __main__.py       # Help, version, and check-config entry point
 │       ├── config.py         # Config loading and input validation
 │       ├── models.py         # Task, cloudlet, events, result records
 │       ├── workload.py       # Reproducible external task stream
@@ -180,6 +183,9 @@ edge-computing-project/
 │       ├── validation.py     # M/M/1 comparison
 │       └── plotting.py       # Figures from saved results
 ├── tests/
+│   ├── test_config.py        # Implemented schema and loader checks
+│   ├── test_cli.py           # Implemented CLI and configuration smoke tests
+│   ├── test_models.py        # Implemented shared-record checks
 │   ├── test_simulator.py
 │   ├── test_policies.py
 │   ├── test_workload.py
@@ -197,7 +203,7 @@ edge-computing-project/
 🟡 All three contributors should approve these contracts before working independently:
 
 - **Task specification:** immutable `task_id`, `arrival_time`, `source`, `workload`, `data_mb`. Assign IDs in external-arrival order, starting at zero.
-- **Task result:** task specification plus `destination`, all lifecycle timestamps, `transfer_time`, `service_time`, `waiting_time`, `response_time`, and `is_measured`.
+- **Task result:** `TaskResult` stores its immutable `TaskSpec` as `task`, plus `destination`, `ready_time`, `start_time`, `finish_time`, and `is_measured`. `transfer_time`, `service_time`, `waiting_time`, and `response_time` are derived properties. Access the original arrival time through `result.task.arrival_time`; source and destination are zero-based cloudlet indices. `CloudletConfig` stores the static resource parameters.
 - **Policy:** `select_destination(unfinished_counts, routing_rng) -> destination_index`; RR additionally keeps its own pointer. Use a new policy instance per simulation.
 - **Task stream:** a repeatable, extendable sequence generated from an exogenous seed. Replaying the same seed must reproduce the same specifications by task ID, regardless of policy or routing random draws.
 - **Simulator:** receives model configuration, task stream, policy, and routing RNG; returns measured task results and run metadata. Warm-up and background tasks still affect system state.
@@ -208,7 +214,10 @@ Use dataclasses or similarly simple typed records. Keep the event engine indepen
 
 ### 4.3 Suggested main configuration
 
-This is a **proposed schema** for `configs/experiment.yaml`; implement the loader to match it. Warm-up and sample sizes below are starting recommendations, not assignment-prescribed constants.
+This is the implemented schema for `configs/experiment.yaml`, loaded by
+`edge_sim.config.load_config` into a frozen `ExperimentConfig`. All listed fields
+are required; unknown keys and invalid values are rejected. Warm-up and sample
+sizes below are starting recommendations, not assignment-prescribed constants.
 
 ```yaml
 cloudlets:
@@ -248,20 +257,27 @@ If `py` is unavailable but `python --version` works, use `python -m venv .venv` 
 
 ### 5.2 Project setup
 
-First create `pyproject.toml` during the shared setup milestone. Declare the package under `src`, runtime dependencies **numpy, pandas, matplotlib, PyYAML**, and a **dev** extra containing **pytest**. Use a standard build backend such as setuptools.
+`pyproject.toml` defines the `src` package with setuptools, runtime dependencies
+**numpy, pandas, matplotlib, PyYAML**, and a **dev** extra containing **pytest**.
+The checked-in `requirements-lock.txt` records the tested Python 3.12 Windows
+dependency set; recreate it intentionally when updating dependencies.
 
 Then run:
 
 ```powershell
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe -m pytest --version
+.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]" --no-deps
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
 🟢 These commands use the environment's interpreter directly: activation and execution-policy changes are unnecessary. Always use this interpreter for installation, tests, and experiments.
 
-After agreeing on a working dependency set, capture exact versions:
+Only when intentionally updating dependencies, resolve with
+`python -m pip install -e ".[dev]"` using the virtual-environment interpreter,
+run the tests, then capture exact versions (restore the purpose comment at the
+top of the lock file after regenerating it):
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip freeze --exclude-editable > requirements-lock.txt
@@ -274,9 +290,27 @@ The other two contributors should each create a fresh environment, install the l
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]" --no-deps
 ```
 
-### 5.3 Target command-line interface
+### 5.3 Available setup commands and target simulation interface
 
-🟡 Implement these subcommands in `edge_sim.__main__`. **They are the agreed target interface, not commands already available in this repository.** `--help` should explain options and configuration fields.
+The following setup commands work now. A successful configuration check does
+not run a simulation or establish analytical correctness.
+
+```powershell
+.\.venv\Scripts\python.exe -m edge_sim --help
+.\.venv\Scripts\python.exe -m edge_sim --version
+.\.venv\Scripts\python.exe -m edge_sim check-config --config configs/experiment.yaml
+.\.venv\Scripts\python.exe -m edge_sim check-config --config configs/validation.yaml
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+The equivalent installed console command is `.\.venv\Scripts\edge-sim.exe`.
+Every new source/test module starts with a purpose docstring; configuration and
+packaging files use leading `#` comments, and the report uses an HTML comment.
+
+🟡 The `run`, `validate`, and `summarize` subcommands below are the agreed
+**target interface, not commands already available in this repository**.
+Implement the workload generator, routing policies, event engine, and metrics
+next, following the shared contracts and deterministic checks in Sections 4 and 8.
 
 ```powershell
 # Show available commands

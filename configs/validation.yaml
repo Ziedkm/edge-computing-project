@@ -1,0 +1,16 @@
+# Configures the future single-cloudlet M/M/1 check: mu=2 and rho=0.2,0.5,0.7,0.85.
+# This file can be checked now; analytical simulation is a later implementation step.
+cloudlets:
+  - {name: A, capacity: 1.0, bandwidth_out: 10.0, bandwidth_in: 10.0}
+source_probabilities: [1.0]
+workload_rate: 2.0
+data_size_mb: [1.0, 5.0]
+transfers_enabled: false
+arrival_rates: [0.4, 1.0, 1.4, 1.7]
+policies: [RR]
+replications: 5
+base_seed: 2026
+warmup_arrivals: 10000
+measured_arrivals: 50000
+deadline_seconds: 1.0
+percentile: 95
