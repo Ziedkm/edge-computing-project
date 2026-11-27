@@ -55,7 +55,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 
 | Area | Remaining work |
 | --- | --- |
-| Event-driven simulation | Process arrivals and completions for all cloudlets in time order |
+| Event-driven simulation | Extend the single-cloudlet event heap to route tasks across all cloudlets in time order |
 | Multi-cloudlet FIFO and ties | Computation order by data-ready time; task-ID ties; completions processed before arrivals at the same timestamp |
 | Unfinished counts | Count transferring, waiting, and computing tasks for JSQ and P2C |
 | Measurement | Warm-up state, measured task cohort, background arrivals, and the stopping rule |
@@ -70,9 +70,10 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 
 ### Next step
 
-1. Build the multi-cloudlet event loop: route arrivals, track transfers and unfinished counts, and schedule computation in ready-time order.
-2. Add warm-up, measurement, and background arrivals.
-3. Add metrics and M/M/1 validation before running the 75-run comparison and producing the report.
+1. Extend the single-cloudlet event heap to multiple cloudlets: add routing, data-ready events, and remote transfers.
+2. Track unfinished counts separately from ready queues so JSQ and P2C use the correct state.
+3. Add warm-up, measurement, and background arrivals.
+4. Add metrics and M/M/1 validation before running the 75-run comparison and producing the report.
 
 **No simulation results have been produced yet.** The report outline must not be filled from fixtures, smoke tests, or expected values.
 
@@ -234,7 +235,8 @@ edge-computing-project/
 │   ├── test_config.py        # Implemented schema and loader checks
 │   ├── test_cli.py           # Implemented CLI and configuration smoke tests
 │   ├── test_models.py        # Implemented shared-record checks
-│   ├── test_simulator.py     # Implemented helpers and single-cloudlet FIFO tests
+│   ├── test_simulator.py     # Transfer and single-cloudlet event tests
+│   ├── test_simulation_helpers.py  # Service-time and scheduling helper tests
 │   ├── test_policies.py      # Implemented RR/JSQ/P2C checks
 │   ├── test_workload.py      # Implemented generator checks
 │   ├── test_metrics.py       # Not implemented yet
@@ -436,11 +438,11 @@ Split by stable module boundaries so all three people can work in parallel witho
 
 - [x] Implement transfer duration, computation duration, and single-task lifecycle scheduling helpers with hand-calculated tests.
 - [x] Begin with a single-cloudlet FIFO run over several hand-entered arrivals and workloads.
-- [ ] Implement the event heap, FIFO queue, resource availability, and completion events.
-- [ ] Add three cloudlets and independent transfers, including zero-duration local transfers.
+- [x] Implement the event heap, FIFO queue, resource availability, and completion events for one cloudlet.
+- [ ] Extend the event engine to three cloudlets with independent transfers and zero-duration local transfers.
 - [ ] Track assigned unfinished counts separately from ready queues.
-- [ ] Implement task logging and lifecycle assertions.
-- [ ] Check a tiny trace by hand before introducing random inputs.
+- [x] Implement task logging and lifecycle assertions.
+- [x] Check a tiny trace by hand before introducing random inputs.
 
 **Checkpoint:** no overlapping computations at one cloudlet; no task starts before data are ready; the trace matches manual calculations.
 
