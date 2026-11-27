@@ -1,10 +1,21 @@
 """Check transfer calculations and single-cloudlet simulation."""
 
+import numpy as np
 import pytest
 
 from edge_sim.models import CloudletConfig, TaskSpec
-from edge_sim.simulator import calculate_transfer_time
-from edge_sim.simulator import simulate_single_cloudlet
+from edge_sim.simulator import (
+    calculate_transfer_time,
+    simulate_single_cloudlet,
+    simulate_multi_cloudlet,
+)
+from edge_sim.policies import RoundRobinPolicy
+
+class AlwaysFirstCloudlet:
+    """Always route tasks to cloudlet 0 for deterministic tests."""
+
+    def select_destination(self, unfinished_counts, routing_rng):
+        return 0
 
 
 def test_remote_transfer_uses_slower_bandwidth():
@@ -44,3 +55,116 @@ def test_single_cloudlet_fifo():
 
     assert results[2].start_time == pytest.approx(2.0)
     assert results[2].finish_time == pytest.approx(2.5)
+def test_multi_cloudlet_computes_independently():
+    cloudlets = (
+        CloudletConfig("A", 1.0, 10.0, 10.0),
+        CloudletConfig("B", 2.0, 10.0, 10.0),
+    )
+
+    tasks = [
+        TaskSpec(0, 0.0, 0, 2.0, 1.0),
+        TaskSpec(1, 0.0, 1, 4.0, 1.0),
+    ]
+
+    trace = []
+
+    results = simulate_multi_cloudlet(
+        tasks=tasks,
+        cloudlets=cloudlets,
+        policy=RoundRobinPolicy(),
+        routing_rng=np.random.default_rng(42),
+        transfers_enabled=False,
+        trace=trace,
+    )
+
+    print("\n=== SIMULATION TRACE ===")
+
+    for event in trace:
+        print(event)
+
+    print("\n=== RESULTS ===")
+
+    for result in results:
+        print(result)
+
+    assert results[0].destination == 0
+    assert results[1].destination == 1
+
+    assert results[0].start_time == pytest.approx(0.0)
+    assert results[1].start_time == pytest.approx(0.0)
+
+    assert results[0].finish_time == pytest.approx(2.0)
+    assert results[1].finish_time == pytest.approx(2.0)
+
+
+def test_multi_cloudlet_fifo_uses_ready_time_then_task_id():
+    cloudlets = (
+        CloudletConfig("A", 1.0, 1.0, 1.0),
+        CloudletConfig("B", 1.0, 1.0, 1.0),
+    )
+
+    tasks = [
+        # Occupies cloudlet 0 until time 2.
+        TaskSpec(0, 0.0, 0, 2.0, 1.0),
+
+        # Ready at time 1.
+        TaskSpec(10, 0.0, 1, 1.0, 1.0),
+
+        # Also ready at time 1, but has the smaller task ID.
+        TaskSpec(2, 0.5, 1, 1.0, 0.5),
+    ]
+
+    results = simulate_multi_cloudlet(
+        tasks=tasks,
+        cloudlets=cloudlets,
+        policy=AlwaysFirstCloudlet(),
+        routing_rng=np.random.default_rng(42),
+        transfers_enabled=True,
+    )
+
+    results_by_id = {result.task.task_id: result for result in results}
+
+    assert results_by_id[0].start_time == pytest.approx(0.0)
+
+    # Both tasks are ready at time 1.
+    assert results_by_id[2].ready_time == pytest.approx(1.0)
+    assert results_by_id[10].ready_time == pytest.approx(1.0)
+
+    # Task 2 wins the tie because its ID is smaller.
+    assert results_by_id[2].start_time == pytest.approx(2.0)
+    assert results_by_id[10].start_time == pytest.approx(3.0)
+
+
+def test_completion_is_processed_before_arrival_at_same_time():
+    cloudlets = (
+        CloudletConfig("A", 1.0, 10.0, 10.0),
+    )
+
+    tasks = [
+        TaskSpec(0, 0.0, 0, 1.0, 1.0),
+        TaskSpec(1, 1.0, 0, 1.0, 1.0),
+    ]
+
+    trace = []
+
+    results = simulate_multi_cloudlet(
+        tasks=tasks,
+        cloudlets=cloudlets,
+        policy=AlwaysFirstCloudlet(),
+        routing_rng=np.random.default_rng(42),
+        transfers_enabled=False,
+        trace=trace,
+    )
+
+    completion_index = next(
+        i for i, line in enumerate(trace)
+        if "COMPLETION  task 0" in line
+    )
+
+    arrival_index = next(
+        i for i, line in enumerate(trace)
+        if "ARRIVAL     task 1" in line
+    )
+
+    assert completion_index < arrival_index
+    assert results[1].start_time == pytest.approx(1.0)

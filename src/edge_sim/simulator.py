@@ -1,13 +1,25 @@
 """Simulate task transfers, waiting queues, and computation at cloudlets."""
 
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from heapq import heapify, heappop, heappush
+from typing import Protocol
+import numpy as np
 
 from .models import CloudletConfig, TaskResult, TaskSpec
 
-_ARRIVAL_PRIORITY = 2
+class RoutingPolicy(Protocol):
+
+    def select_destination(
+        self,
+        unfinished_counts: Sequence[int],
+        routing_rng: np.random.Generator,
+    ) -> int:
+        ...
+
 _COMPLETION_PRIORITY = 0
+_ARRIVAL_PRIORITY = 1
+_READY_PRIORITY = 2
 
 
 def calculate_transfer_time(
@@ -153,3 +165,223 @@ def simulate_single_cloudlet(
             start_task(waiting.popleft(), time)
 
     return results
+def simulate_multi_cloudlet(
+    tasks: Iterable[TaskSpec],
+    cloudlets: tuple[CloudletConfig, ...],
+    policy: RoutingPolicy,
+    routing_rng: np.random.Generator,
+    transfers_enabled: bool = True,
+    trace: list[str] | None = None,
+) -> list[TaskResult]:
+    """Simulate arrivals, transfers, queues, and computation across cloudlets.
+
+    Routing happens when a task arrives. Its ready event occurs after its
+    transfer delay. Each cloudlet has an independent FIFO queue ordered by
+    (ready_time, task_id).
+
+    Events are processed in this order at equal timestamps:
+        1. Completion
+        2. Arrival
+        3. Ready
+
+    All tasks are marked as measured in this version.
+    Results are returned in task-ID order.
+    """
+
+    if not cloudlets:
+        raise ValueError("At least one cloudlet is required.")
+
+    task_list = list(tasks)
+
+    task_ids = [task.task_id for task in task_list]
+    if len(task_ids) != len(set(task_ids)):
+        raise ValueError("Task IDs must be unique.")
+
+    number_of_cloudlets = len(cloudlets)
+
+    # One waiting heap and one busy flag for each cloudlet.
+    waiting_queues: list[list[tuple[float, int, TaskSpec]]] = [
+        [] for _ in cloudlets
+    ]
+    server_busy = [False] * number_of_cloudlets
+
+    # Number of routed tasks that have not completed at each cloudlet.
+    unfinished_counts = [0] * number_of_cloudlets
+
+    results: list[TaskResult] = []
+
+    # Event tuple:
+    # (event_time, priority, task_id, event_kind, payload).
+    events: list[tuple[float, int, int, str, object]] = [
+        (
+            task.arrival_time,
+            _ARRIVAL_PRIORITY,
+            task.task_id,
+            "arrival",
+            task,
+        )
+        for task in task_list
+    ]
+    heapify(events)
+
+    def start_next_task(destination: int, current_time: float) -> None:
+        """Start the earliest-ready task waiting at one cloudlet."""
+
+        queue = waiting_queues[destination]
+
+        if server_busy[destination] or not queue:
+            return
+
+        ready_time, task_id, task = heappop(queue)
+
+        start_time = max(current_time, ready_time)
+        service_time = calculate_service_time(
+            task, destination, cloudlets
+        )
+        finish_time = start_time + service_time
+
+        result = TaskResult(
+            task=task,
+            destination=destination,
+            ready_time=ready_time,
+            start_time=start_time,
+            finish_time=finish_time,
+            is_measured=True,
+        )
+        results.append(result)
+        server_busy[destination] = True
+
+        heappush(
+            events,
+            (
+                finish_time,
+                _COMPLETION_PRIORITY,
+                task_id,
+                "completion",
+                result,
+            ),
+        )
+
+        if trace is not None:
+            trace.append(
+                f"{start_time:6.2f}  START       task {task_id} "
+                f"on cloudlet {destination} "
+                f"(finishes at {finish_time:.2f})"
+            )
+
+    while events:
+        time, _priority, task_id, kind, payload = heappop(events)
+
+        # ---------------------------------------------------------
+        # EVENT 1: Task arrival and routing
+        # ---------------------------------------------------------
+        if kind == "arrival":
+            if not isinstance(payload, TaskSpec):
+                raise RuntimeError("Invalid arrival event payload.")
+
+            task = payload
+
+            if trace is not None:
+                trace.append(
+                    f"{time:6.2f}  ARRIVAL     task {task_id}"
+                )
+
+            destination = policy.select_destination(
+                unfinished_counts,
+                routing_rng,
+            )
+
+            if not 0 <= destination < number_of_cloudlets:
+                raise ValueError(
+                    f"Policy selected invalid cloudlet index: {destination}"
+                )
+
+            # The task is now unfinished at its selected cloudlet.
+            unfinished_counts[destination] += 1
+
+            transfer_time = calculate_transfer_time(
+                task,
+                destination,
+                cloudlets,
+                transfers_enabled,
+            )
+
+            ready_time = task.arrival_time + transfer_time
+
+            if trace is not None:
+                trace.append(
+                    f"{time:6.2f}  ROUTING     task {task_id} "
+                    f"-> cloudlet {destination}"
+                )
+
+            if transfer_time > 0 and trace is not None:
+                trace.append(
+                    f"{time:6.2f}  TRANSFER    task {task_id} "
+                    f"(ready at {ready_time:.2f})"
+                )
+
+            # Schedule the moment when the task becomes ready.
+            heappush(
+                events,
+                (
+                    ready_time,
+                    _READY_PRIORITY,
+                    task_id,
+                    "ready",
+                    (task, destination),
+                ),
+            )
+
+            continue
+
+        # ---------------------------------------------------------
+        # EVENT 2: Task becomes ready after data transfer
+        # ---------------------------------------------------------
+        if kind == "ready":
+            if not isinstance(payload, tuple):
+                raise RuntimeError("Invalid ready event payload.")
+
+            task, destination = payload
+
+            if trace is not None:
+                trace.append(
+                    f"{time:6.2f}  READY       task {task_id} "
+                    f"at cloudlet {destination}"
+                )
+
+            # Heap ordering guarantees:
+            # earliest ready time first, then smallest task ID.
+            heappush(
+                waiting_queues[destination],
+                (time, task_id, task),
+            )
+
+            start_next_task(destination, time)
+            continue
+
+        # ---------------------------------------------------------
+        # EVENT 3: Computation completes
+        # ---------------------------------------------------------
+        if kind == "completion":
+            if not isinstance(payload, TaskResult):
+                raise RuntimeError("Invalid completion event payload.")
+
+            result = payload
+            destination = result.destination
+
+            server_busy[destination] = False
+            unfinished_counts[destination] -= 1
+
+            if trace is not None:
+                trace.append(
+                    f"{time:6.2f}  COMPLETION  task {task_id} "
+                    f"on cloudlet {destination}"
+                )
+
+            # Start the next waiting task, if one exists.
+            start_next_task(destination, time)
+            continue
+
+        raise RuntimeError(f"Unknown event type: {kind}")
+
+    return sorted(results, key=lambda result: result.task.task_id)
