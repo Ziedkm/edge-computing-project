@@ -1,55 +1,47 @@
+"""Generate reproducible synthetic task arrivals from validated experiment settings."""
 
-from typing import Iterator
+from collections.abc import Iterator
 
 import numpy as np
 
+from edge_sim.config import ExperimentConfig
 from edge_sim.models import TaskSpec
 
 
-def generate_tasks(arrival_rate: float, seed: int,) -> Iterator[TaskSpec]:
-    
+def generate_tasks(
+    arrival_rate: float,
+    seed: int,
+    config: ExperimentConfig,
+) -> Iterator[TaskSpec]:
+    """Yield tasks from a seeded Poisson stream using the given settings."""
+
     if arrival_rate <= 0:
         raise ValueError("arrival_rate must be positive")
 
-    # Create a random generator using a fixed seed.
     rng = np.random.default_rng(seed)
 
-    # Start the simulation clock and task numbering.
     current_time = 0.0
     task_id = 0
 
-    # Probability of choosing each source cloudlet.
-    source_probabilities = [0.6, 0.3, 0.1]
-
     while True:
+        current_time += float(rng.exponential(scale=1.0 / arrival_rate))
 
-        # 1. Generate the time until the next task arrives.
-        interarrival_time = rng.exponential(
-            scale=1.0 / arrival_rate
-        )
-
-        current_time += interarrival_time
-
-        # 2. Randomly choose the original cloudlet.
         source = int(
             rng.choice(
-                [0, 1, 2],
-                p=source_probabilities
+                len(config.source_probabilities),
+                p=config.source_probabilities,
             )
         )
 
-        # 3. Generate the required computation.
         workload = float(
-            rng.exponential(scale=0.5)
+            rng.exponential(scale=1.0 / config.workload_rate)
         )
 
-        # 4. Generate the input data size.
         data_mb = float(
-            rng.uniform(1.0, 5.0)
+            rng.uniform(*config.data_size_mb)
         )
 
-        # 5. Create the task.
-        task = TaskSpec(
+        yield TaskSpec(
             task_id=task_id,
             arrival_time=current_time,
             source=source,
@@ -57,7 +49,4 @@ def generate_tasks(arrival_rate: float, seed: int,) -> Iterator[TaskSpec]:
             data_mb=data_mb,
         )
 
-        yield task
-
-        # Prepare the next task.
         task_id += 1

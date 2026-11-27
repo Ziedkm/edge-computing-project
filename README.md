@@ -319,6 +319,8 @@ py -m venv .venv
 
 🟢 These commands use the environment's interpreter directly: activation and execution-policy changes are unnecessary. Always use this interpreter for installation, tests, and experiments.
 
+For a path-safe shortcut that works from any PowerShell folder, see [RUNNING.md](RUNNING.md) or use `run-tests.cmd`.
+
 Only when intentionally updating dependencies, resolve with
 `python -m pip install -e ".[dev]"` using the virtual-environment interpreter,
 run the tests, then capture exact versions (restore the purpose comment at the
