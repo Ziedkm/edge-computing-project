@@ -3,11 +3,11 @@
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![Project type](https://img.shields.io/badge/Project-discrete--event_simulation-7C3AED)
 ![Team](https://img.shields.io/badge/Team-3_people-0891B2)
-![Status](https://img.shields.io/badge/Status-planning%3B_implementation_pending-F59E0B)
+![Status](https://img.shields.io/badge/Status-in_progress-F59E0B)
 
 Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of Two Choices (P2C)** in a heterogeneous edge-computing system. The goal is a correct, reproducible comparison of response times and deadline violations—not to invent a new routing algorithm or make one policy win.
 
-> **Current status:** this repository contains the assignment and this roadmap, but no simulator yet. The directory structure, configuration, commands, and output files below describe what to implement. Commands that run the simulator will work only after the corresponding milestones are completed.
+> **Current status:** the core modules are implemented and 299 tests pass, but the full experiment engine and analysis are not finished. See [Implementation status](#0-implementation-status) for what is done, what remains, and the next step. Do not treat the target commands or report outline as working results yet.
 
 **Source of truth:** [routing project edge computing.md](<routing project edge computing.md>). The assignment takes precedence if anything here conflicts with it. The PDF version is also included. The referenced reading, `hotpns16.pdf`, is not currently in this repository; obtain it and read Sections II–III before finalizing the model.
 
@@ -20,6 +20,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 
 ## Contents
 
+0. [Implementation status](#0-implementation-status)
 1. [Success criteria and scope](#1-success-criteria-and-scope)
 2. [Exact simulation model](#2-exact-simulation-model)
 3. [Routing policies](#3-routing-policies)
@@ -32,6 +33,50 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 10. [Outputs and presentation](#10-outputs-and-presentation)
 11. [Reproducibility and collaboration](#11-reproducibility-and-collaboration)
 12. [Final submission checklist](#12-final-submission-checklist)
+
+## 0. Implementation status
+
+**Last verified:** 27 November 2026, code revision `cd50960`. **Test suite:** 299 tests pass. Passing tests confirm that the implemented pieces behave as designed; they do **not** mean the policy comparison is complete, and they say nothing yet about which policy performs better.
+
+### Implemented
+
+| Area | Current state |
+| --- | --- |
+| Environment and packaging | Installable `src` package, pinned dependencies, pytest configured |
+| Configuration | Strict YAML loading and validation for both checked-in config files |
+| Shared records | `CloudletConfig`, `TaskSpec`, and `TaskResult` with derived durations |
+| Setup CLI | `--help`, `--version`, and `check-config` |
+| Task generation | Repeatable Poisson stream with source, workload, and data size; dedicated tests |
+| Routing policies | RR, JSQ, and P2C with rotation, tie, error, and non-mutation tests |
+| Simulator helpers | Transfer time, computation time, and single-task lifecycle scheduling with tests |
+| Test suite | 299 passing tests |
+
+### Not implemented yet
+
+| Area | Remaining work |
+| --- | --- |
+| Event-driven simulation | Process arrivals and completions for all cloudlets in time order |
+| FIFO and ties | Computation order by data-ready time; task-ID ties; completions processed before arrivals at the same timestamp |
+| Unfinished counts | Count transferring, waiting, and computing tasks for JSQ and P2C |
+| Configuration wiring | Task generation currently hard-codes three cloudlets, source probabilities, workload rate, and data-size bounds |
+| Measurement | Warm-up state, measured task cohort, background arrivals, and the stopping rule |
+| Random streams | Identical exogenous inputs across policies with independent routing streams |
+| Metrics | Mean response time, within-run p95, deadline violations, and seed spread |
+| Validation | Single-cloudlet M/M/1 comparison |
+| Experiment runner | 5 arrival rates × 3 policies × 5 replications = 75 saved runs |
+| CLI execution | `run`, `validate`, and `summarize` subcommands |
+| Outputs | Per-run CSV/JSON, metadata, figures, and tables |
+| Report | Results, uncertainty, discussion, and limitations; `report/report.md` is still an outline |
+| Remaining tests | FIFO/readiness, event ties, counts, measurement boundaries, reproducibility, and aggregation |
+
+### Next step
+
+1. Add a single-cloudlet FIFO run over several tasks and test the expected waiting times.
+2. Build the multi-cloudlet event loop: route arrivals, track transfers and unfinished counts, and schedule computation in ready-time order.
+3. Wire task generation to the configuration, then add warm-up, measurement, and background arrivals.
+4. Add metrics and M/M/1 validation before running the 75-run comparison and producing the report.
+
+**No simulation results have been produced yet.** The report outline must not be filled from fixtures, smoke tests, or expected values.
 
 ## 1. Success criteria and scope
 
@@ -153,10 +198,10 @@ flowchart TD
 
 ### 4.1 Proposed repository layout
 
-The shared foundation is implemented: packaging, configuration loading, task/result
-records, a configuration-check CLI, and tests. The layout below is the target;
-`workload.py`, `policies.py`, `simulator.py`, `metrics.py`, `experiments.py`,
-`validation.py`, and `plotting.py` are not implemented yet.
+The package, configuration layer, shared records, task generator, routing policies,
+and simulator helpers are implemented. The layout below is the target;
+`metrics.py`, `experiments.py`, `validation.py`, and `plotting.py` are not
+implemented, and `simulator.py` still needs the full event-driven run loop.
 
 ```text
 edge-computing-project/
@@ -175,9 +220,9 @@ edge-computing-project/
 │       ├── __main__.py       # Help, version, and check-config entry point
 │       ├── config.py         # Config loading and input validation
 │       ├── models.py         # Task, cloudlet, events, result records
-│       ├── workload.py       # Reproducible external task stream
-│       ├── policies.py       # RR, JSQ, P2C only
-│       ├── simulator.py      # Event engine and resource state
+│       ├── workload.py       # Implemented task stream; config wiring pending
+│       ├── policies.py       # Implemented and tested: RR, JSQ, P2C
+│       ├── simulator.py      # Transfer/service helpers; event engine pending
 │       ├── metrics.py        # Per-task and per-replication metrics
 │       ├── experiments.py    # Replication matrix and orchestration
 │       ├── validation.py     # M/M/1 comparison
@@ -186,11 +231,11 @@ edge-computing-project/
 │   ├── test_config.py        # Implemented schema and loader checks
 │   ├── test_cli.py           # Implemented CLI and configuration smoke tests
 │   ├── test_models.py        # Implemented shared-record checks
-│   ├── test_simulator.py
-│   ├── test_policies.py
-│   ├── test_workload.py
-│   ├── test_metrics.py
-│   └── test_experiments.py
+│   ├── test_simulator.py     # Implemented helper checks; engine tests pending
+│   ├── test_policies.py      # Implemented RR/JSQ/P2C checks
+│   ├── test_workload.py      # Implemented generator checks
+│   ├── test_metrics.py       # Not implemented yet
+│   └── test_experiments.py   # Not implemented yet
 ├── results/                 # Generated; ignore bulk outputs in Git
 └── report/
     ├── report.md
@@ -308,9 +353,10 @@ Every new source/test module starts with a purpose docstring; configuration and
 packaging files use leading `#` comments, and the report uses an HTML comment.
 
 🟡 The `run`, `validate`, and `summarize` subcommands below are the agreed
-**target interface, not commands already available in this repository**.
-Implement the workload generator, routing policies, event engine, and metrics
-next, following the shared contracts and deterministic checks in Sections 4 and 8.
+**target interface, not commands already available in this repository**. The task
+generator and routing policies exist, but the event engine, measurement logic,
+metrics, and analysis commands are still missing. Implement those next, following
+the shared contracts and deterministic checks in Sections 4 and 8.
 
 ```powershell
 # Show available commands
@@ -374,14 +420,16 @@ Split by stable module boundaries so all three people can work in parallel witho
 
 - [ ] Read the assignment and Sections II–III of the referenced paper; record only the simplified model required here.
 - [ ] Agree on units, event priorities, task ID ordering, policy interfaces, and result schemas.
-- [ ] Choose a shared seed scheme and the configuration format.
-- [ ] Create the package, environment, config files, `.gitignore`, and report outline.
+- [x] Choose the configuration format and implement strict validation for it.
+- [ ] Finish and verify the separate exogenous/routing seed scheme.
+- [x] Create the package, environment, config files, `.gitignore`, and report outline.
 
 **Checkpoint:** all three contributors can explain the difference between external arrival, data-ready time, computation waiting, and total response time.
 
 ### Step 2 — Implement deterministic simulation mechanics
 
-- [ ] Begin with a single cloudlet and hand-entered arrivals and workloads.
+- [x] Implement transfer duration, computation duration, and single-task lifecycle scheduling helpers with hand-calculated tests.
+- [ ] Begin with a single-cloudlet FIFO run over several hand-entered arrivals and workloads.
 - [ ] Implement the event heap, FIFO queue, resource availability, and completion events.
 - [ ] Add three cloudlets and independent transfers, including zero-duration local transfers.
 - [ ] Track assigned unfinished counts separately from ready queues.
@@ -392,11 +440,12 @@ Split by stable module boundaries so all three people can work in parallel witho
 
 ### Step 3 — Implement policies and reproducible random inputs
 
-- [ ] Implement RR, then JSQ, then P2C exactly as specified.
+- [x] Implement RR, then JSQ, then P2C exactly as specified, with dedicated tests.
 - [ ] Use `numpy.random.Generator` instances with separate exogenous and routing streams.
-- [ ] Add independent Poisson arrivals, sources, workloads, and data sizes.
-- [ ] Verify that policies see identical external task specifications by task ID.
-- [ ] Unit-test tie handling, P2C sampling without replacement, and count updates.
+- [x] Add independent Poisson arrivals, sources, workloads, and data sizes through a seeded generator; wiring these to all configuration values remains pending.
+- [ ] Verify that policies see identical external task specifications by task ID in integrated runs.
+- [x] Unit-test RR rotation, JSQ minima and tie candidates, and P2C sampling without replacement.
+- [ ] Test unfinished-count updates with the integrated engine.
 
 **Checkpoint:** rerunning an unchanged seed reproduces the same numerical results; changing routing draws does not change the external task stream.
 
@@ -411,6 +460,8 @@ Split by stable module boundaries so all three people can work in parallel witho
 **Checkpoint:** each policy has exactly the same `N` measured task IDs within a replication; no warm-up or background tasks enter reported metrics.
 
 ### Step 5 — Validate, then pilot
+
+Current coverage is limited to setup, policy, task-generation, and simulator-helper tests. The engine, measurement, validation, and aggregation tests below are not ready yet.
 
 - [ ] Pass the deterministic tests in Section 8.
 - [ ] Run M/M/1 validation before interpreting any policy comparison.
