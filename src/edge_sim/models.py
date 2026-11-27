@@ -1,16 +1,15 @@
 """Define immutable cloudlet settings, external task inputs, and completed-task records.
 
-This file defines three classes that will be used by the entire project
-This class represents the fixed characteristics of a cloudlet
-dat.. to generates useful methods including the constructor it avoids to write repetitive code
-frozen makes the fields immutable after creation
+Times are seconds, data sizes MB, and capacity work units per second. Source and
+destination identifiers are zero-based indices into the configured cloudlets.
 """
 
 from dataclasses import dataclass
-"""this class represents an incoming task before routing"""
+
 
 @dataclass(frozen=True)
 class CloudletConfig:
+    """Describe one FIFO computation resource and its independent transfer rates."""
 
     name: str
     capacity: float
@@ -28,7 +27,7 @@ class TaskSpec:
     workload: float
     data_mb: float
 
-"""After simulation"""
+
 @dataclass(frozen=True)
 class TaskResult:
     """Record a completed task; derive durations from timestamps to avoid drift.
