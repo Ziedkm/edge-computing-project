@@ -1,6 +1,7 @@
 """Simulate task transfers, waiting queues, and computation at cloudlets."""
 
-from .models import CloudletConfig, TaskSpec,TaskResult
+from .models import CloudletConfig, TaskSpec
+from .models import TaskResult
 
 
 def calculate_transfer_time(
@@ -21,45 +22,38 @@ def calculate_transfer_time(
     destination_cloudlet = cloudlets[destination]
 
     return task.data_mb / min(source_cloudlet.bandwidth_out, destination_cloudlet.bandwidth_in)
+def simulate_single_cloudlet(
+    tasks,
+    cloudlet: CloudletConfig
+) -> list[TaskResult]:
 
-def calculate_service_time(
-    task: TaskSpec,
-    destination: int,
-    cloudlets: tuple[CloudletConfig, ...],
-) -> float:
-    """Return how long the destination takes to compute the task."""
+    results = []
+    available_time = 0.0
 
-    destination_cloudlet = cloudlets[destination]
-    return task.workload / destination_cloudlet.capacity
+    for task in tasks:
 
-def schedule_task(
-    task: TaskSpec,
-    destination: int,
-    cloudlets: tuple[CloudletConfig, ...],
-    transfers_enabled: bool,
-    server_available_at: float,
-    is_measured: bool,
-) -> TaskResult:
-    """Schedule one task on its destination and record its lifecycle.
+        ready_time = task.arrival_time
 
-    server_available_at is when the destination can start its next computation.
-    """
+        start_time = max(
+            ready_time,
+            available_time
+        )
 
-    transfer_time = calculate_transfer_time(
-        task, destination, cloudlets, transfers_enabled
-    )
-    service_time = calculate_service_time(task, destination, cloudlets)
+        service_time = task.workload / cloudlet.capacity
 
-    # TODO: Calculate these three timestamps.
-    ready_time = task.arrival_time + transfer_time
-    start_time = max(ready_time, server_available_at)
-    finish_time = start_time + service_time
+        finish_time = start_time + service_time
 
-    return TaskResult(
-        task=task,
-        destination=destination,
-        ready_time=ready_time,
-        start_time=start_time,
-        finish_time=finish_time,
-        is_measured=is_measured,
-    )
+        available_time = finish_time
+
+        result = TaskResult(
+            task=task,
+            destination=0,
+            ready_time=ready_time,
+            start_time=start_time,
+            finish_time=finish_time,
+            is_measured=True
+        )
+
+        results.append(result)
+
+    return results
