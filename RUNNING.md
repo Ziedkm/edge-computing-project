@@ -40,6 +40,17 @@ Set-Location $project.FullName
 
 You can also double-click `run-tests.cmd` in File Explorer.
 
+## Single-cloudlet event demo
+
+Inside the project folder:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\single_cloudlet_event_demo.py
+```
+
+This prints the arrival, queue, start, and completion events, followed by a
+table of waiting and response times. It ends with a hand-calculation check.
+
 ## Run one test file
 
 ```powershell

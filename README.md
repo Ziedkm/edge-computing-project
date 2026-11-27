@@ -48,7 +48,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 | Setup CLI | `--help`, `--version`, and `check-config` |
 | Task generation | Configuration-driven, repeatable Poisson stream with source, workload, and data size; dedicated tests |
 | Routing policies | RR, JSQ, and P2C with rotation, tie, error, and non-mutation tests |
-| Simulator helpers | Transfer time, computation time, single-task scheduling, and a tested single-cloudlet FIFO prototype |
+| Simulator helpers | Transfer time, computation time, single-task scheduling, and a tested event-driven single-cloudlet prototype with a demo |
 | Test suite | 301 passing tests |
 
 ### Not implemented yet
@@ -207,6 +207,8 @@ edge-computing-project/
 ├── RUNNING.md               # Path-safe commands for Windows
 ├── run-tests.cmd            # Runs pytest from any folder
 ├── run-tests.ps1            # PowerShell alternative
+├── scripts/
+│   └── single_cloudlet_event_demo.py  # Classroom event-trace demo
 ├── routing project edge computing.md
 ├── routing project edge computing.pdf
 ├── pyproject.toml
@@ -348,6 +350,7 @@ not run a simulation or establish analytical correctness.
 .\.venv\Scripts\python.exe -m edge_sim --version
 .\.venv\Scripts\python.exe -m edge_sim check-config --config configs/experiment.yaml
 .\.venv\Scripts\python.exe -m edge_sim check-config --config configs/validation.yaml
+.\.venv\Scripts\python.exe scripts\single_cloudlet_event_demo.py
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
