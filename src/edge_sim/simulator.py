@@ -104,6 +104,7 @@ def simulate_single_cloudlet(
 
     cloudlets = (cloudlet,)
     results: list[TaskResult] = []
+    completed_measured = 0
     waiting: deque[TaskSpec] = deque()
     server_busy = False
 
@@ -192,12 +193,15 @@ def simulate_multi_cloudlet(
 
     if not cloudlets:
         raise ValueError("At least one cloudlet is required.")
+    if warmup_arrivals < 0:
+        raise ValueError("Warm-up arrivals cannot be negative.")
 
-    task_list = list(tasks)
+    if measured_arrivals is not None and measured_arrivals <= 0:
+        raise ValueError("Measured arrivals must be positive.")
 
-    task_ids = [task.task_id for task in task_list]
-    if len(task_ids) != len(set(task_ids)):
-        raise ValueError("Task IDs must be unique.")
+    task_iterator = iter(tasks)
+    seen_task_ids: set[int] = set()
+    last_arrival_key: tuple[float, int] | None = None
 
     number_of_cloudlets = len(cloudlets)
 
@@ -211,20 +215,36 @@ def simulate_multi_cloudlet(
     unfinished_counts = [0] * number_of_cloudlets
 
     results: list[TaskResult] = []
-
+    completed_measured = 0
     # Event tuple:
     # (event_time, priority, task_id, event_kind, payload).
-    events: list[tuple[float, int, int, str, object]] = [
-        (
-            task.arrival_time,
-            _ARRIVAL_PRIORITY,
-            task.task_id,
-            "arrival",
-            task,
+    events: list[tuple[float, int, int, str, object]] = []
+
+    def schedule_next_arrival() -> None:
+        nonlocal last_arrival_key
+        task = next(task_iterator, None)
+
+        if task is None:
+            return
+
+        if task.task_id in seen_task_ids:
+            raise ValueError("Task IDs must be unique.")
+        arrival_key = (task.arrival_time, task.task_id)
+        if last_arrival_key is not None and arrival_key < last_arrival_key:
+            raise ValueError("Tasks must be provided in chronological order.")
+        last_arrival_key = arrival_key
+        seen_task_ids.add(task.task_id)
+
+        heappush(
+            events,
+            (
+                task.arrival_time,
+                _ARRIVAL_PRIORITY,
+                task.task_id,
+                "arrival",
+                task,
+            ),
         )
-        for task in task_list
-    ]
-    heapify(events)
 
     def start_next_task(destination: int, current_time: float) -> None:
         """Start the earliest-ready task waiting at one cloudlet."""
@@ -256,7 +276,6 @@ def simulate_multi_cloudlet(
                 )
             ),
         )
-        results.append(result)
         server_busy[destination] = True
 
         heappush(
@@ -276,7 +295,7 @@ def simulate_multi_cloudlet(
                 f"on cloudlet {destination} "
                 f"(finishes at {finish_time:.2f})"
             )
-
+    schedule_next_arrival()
     while events:
         time, _priority, task_id, kind, payload = heappop(events)
 
@@ -339,7 +358,7 @@ def simulate_multi_cloudlet(
                     (task, destination),
                 ),
             )
-
+            schedule_next_arrival()
             continue
 
         # ---------------------------------------------------------
@@ -379,17 +398,30 @@ def simulate_multi_cloudlet(
 
             server_busy[destination] = False
             unfinished_counts[destination] -= 1
+            results.append(result)
 
             if trace is not None:
                 trace.append(
                     f"{time:6.2f}  COMPLETION  task {task_id} "
                     f"on cloudlet {destination}"
                 )
-
+            if result.is_measured:
+                completed_measured += 1
+            if (
+                measured_arrivals is not None
+                and completed_measured == measured_arrivals
+            ):
+                break
             # Start the next waiting task, if one exists.
             start_next_task(destination, time)
             continue
 
         raise RuntimeError(f"Unknown event type: {kind}")
+
+    if (
+        measured_arrivals is not None
+        and completed_measured != measured_arrivals
+    ):
+        raise ValueError("Not enough measured tasks were completed.")
 
     return sorted(results, key=lambda result: result.task.task_id)

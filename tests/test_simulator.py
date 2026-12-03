@@ -81,6 +81,49 @@ def test_measurement_phase():
 
     assert measured_ids == [2, 3, 4]
     assert len(measured_ids) == 3
+def test_background_arrivals_and_stopping():
+    cloudlets = (
+        CloudletConfig("A", 1.0, 10.0, 10.0),
+    )
+
+    def task_stream():
+        i = 0
+
+        while True:
+            yield TaskSpec(
+                task_id=i,
+                arrival_time=float(i),
+                source=0,
+                workload=2.0,
+                data_mb=1.0,
+            )
+            i += 1
+
+    trace = []
+
+    results = simulate_multi_cloudlet(
+        tasks=task_stream(),
+        cloudlets=cloudlets,
+        policy=RoundRobinPolicy(),
+        routing_rng=np.random.default_rng(42),
+        warmup_arrivals=2,
+        measured_arrivals=3,
+        trace=trace,
+    )
+
+    measured_ids = [
+        r.task.task_id
+        for r in results
+        if r.is_measured
+    ]
+
+    assert measured_ids == [2, 3, 4]
+
+    assert any("ARRIVAL     task 5" in line for line in trace)
+
+    assert max(r.finish_time for r in results) == pytest.approx(10.0)
+
+    assert len(results) == 5
 def test_remote_transfer_uses_slower_bandwidth():
     cloudlets = (
         CloudletConfig("A", 1.0, 10.0, 10.0),
