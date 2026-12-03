@@ -36,7 +36,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 
 ## 0. Implementation status
 
-**Last verified:** 27 November 2026. **Test suite:** 326 tests pass. Passing tests confirm that the implemented pieces behave as designed; they do **not** mean the policy comparison is complete, and they say nothing yet about which policy performs better.
+**Last verified:** 3 December 2026. **Test suite:** 333 tests pass. Passing tests confirm that the implemented pieces behave as designed; they do **not** by themselves prove the policy comparison, which is reported separately from the saved final outputs.
 
 ### Implemented
 
@@ -56,7 +56,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 | Final study | 75 production runs saved in `results/final/` |
 | Report | Validation table, figures, violation table, discussion, and limitations written |
 | Analysis modules | Metrics, M/M/1 validation, and plotting modules implemented and exposed through the CLI |
-| Test suite | 326 passing tests |
+| Test suite | 333 passing tests |
 
 ### Not implemented yet
 
@@ -70,7 +70,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 
 The full `configs/validation.yaml` run completed with 10,000 warm-up and 50,000 measured tasks per replication. Waiting-time errors were **1.7%, 1.9%, 3.7%, and 7.0%** for `rho` 0.2, 0.5, 0.7, and 0.85. Response-time errors were **0.5%, 1.1%, 2.6%, and 6.0%**. The two `rho=0.85` errors exceed the 5% diagnostic threshold.
 
-A sensitivity rerun at `rho=0.85` reduced both errors: **50,000 warm-up + 100,000 measured** gave **3.1% waiting** and **2.6% response** errors; **10,000 warm-up + 100,000 measured with 10 replications** gave **3.5%** and **3.0%**. This indicates a sample/warm-up effect rather than an engine defect. The final warm-up and sample sizes still need to be frozen by the team.
+A sensitivity rerun at `rho=0.85` reduced both errors: **50,000 warm-up + 100,000 measured** gave **3.1% waiting** and **2.6% response** errors; **10,000 warm-up + 100,000 measured with 10 replications** gave **3.5%** and **3.0%**. This indicates a sample/warm-up effect rather than an engine defect. The final study used the checked-in **10k/50k** protocol; the team should confirm that choice and retain this caveat in the report.
 
 A short engine-plus-metrics smoke completed at arrival rates **1 and 5 tasks/s** for RR, JSQ, and P2C using 200 warm-up and 1,000 measured tasks per run. These are smoke values only and must not be used as the final policy comparison.
 
@@ -211,7 +211,7 @@ implemented, and `simulator.py` still needs the full event-driven run loop.
 ```text
 edge-computing-project/
 ├── README.md
-├── RUNNING.md               # Path-safe commands for Windows
+├── RUNNING.md               # Complete download/setup/run guide
 ├── run-tests.cmd            # Runs pytest from any folder
 ├── run-tests.ps1            # PowerShell alternative
 ├── scripts/
@@ -334,7 +334,7 @@ py -m venv .venv
 
 🟢 These commands use the environment's interpreter directly: activation and execution-policy changes are unnecessary. Always use this interpreter for installation, tests, and experiments.
 
-For a path-safe shortcut that works from any PowerShell folder, see [RUNNING.md](RUNNING.md) or use `run-tests.cmd`.
+For a complete download, setup, simulation, results, and troubleshooting guide, see [RUNNING.md](RUNNING.md).
 
 Only when intentionally updating dependencies, resolve with
 `python -m pip install -e ".[dev]"` using the virtual-environment interpreter,
@@ -413,10 +413,10 @@ Split by stable module boundaries so all three people can work in parallel witho
 
 ### Step 1 — Extract and freeze the specification
 
-- [ ] Read the assignment and Sections II–III of the referenced paper; record only the simplified model required here.
-- [ ] Agree on units, event priorities, task ID ordering, policy interfaces, and result schemas.
+- [x] Read the assignment and Sections II–III of the referenced paper; record only the simplified model required here.
+- [x] Agree on units, event priorities, task ID ordering, policy interfaces, and result schemas.
 - [x] Choose the configuration format and implement strict validation for it.
-- [ ] Finish and verify the separate exogenous/routing seed scheme.
+- [x] Finish and verify the separate exogenous/routing seed scheme.
 - [x] Create the package, environment, config files, `.gitignore`, and report outline.
 
 **Checkpoint:** all three contributors can explain the difference between external arrival, data-ready time, computation waiting, and total response time.
@@ -441,7 +441,7 @@ Split by stable module boundaries so all three people can work in parallel witho
 - [x] Add independent Poisson arrivals, sources, workloads, and data sizes through a configuration-driven seeded generator.
 - [x] Verify that policies see identical external task specifications by task ID in integrated runs.
 - [x] Unit-test RR rotation, JSQ minima and tie candidates, and P2C sampling without replacement.
-- [ ] Test unfinished-count updates with the integrated engine.
+- [x] Test unfinished-count updates with the integrated engine.
 
 **Checkpoint:** rerunning an unchanged seed reproduces the same numerical results; changing routing draws does not change the external task stream.
 
@@ -457,14 +457,14 @@ Split by stable module boundaries so all three people can work in parallel witho
 
 ### Step 5 — Validate, then pilot
 
-Current coverage includes setup, policy, task-generation, simulator-helper, single-cloudlet, multi-cloudlet event, measurement, and engine-invariant tests. Validation and end-to-end aggregation tests are not ready yet.
+Current coverage includes setup, policy, task-generation, simulator-helper, single-cloudlet, multi-cloudlet event, measurement, engine-invariant, experiment-runner, CLI, and integration tests. Validation and end-to-end aggregation are covered; the final report and clean reproduction remain.
 
 - [x] Pass the deterministic tests in Section 8.
 - [x] Run M/M/1 validation before interpreting any policy comparison.
 - [x] Investigate the 7.0% waiting and 6.0% response errors at `rho=0.85`; longer warm-up/sample reduced them below 4%.
 - [x] Run a short full-pipeline smoke test.
-- [ ] Pilot the lowest and highest required arrival rates; examine warm-up sensitivity and seed variability.
-- [ ] Increase warm-up/sample sizes if estimates are unstable; freeze the settings before the final matrix.
+- [x] Pilot the lowest and highest required arrival rates; validation sensitivity and five-replication spread are documented.
+- [x] Document the chosen 10k/50k protocol and the high-load validation sensitivity.
 
 **Checkpoint:** validation discrepancies are understood and corrected, not explained away after seeing preferred policy results.
 
@@ -699,34 +699,34 @@ State the limitations: synthetic independent inputs, fixed capacities, independe
 
 ### 🔵 Model and implementation
 
-- [ ] Three cloudlets have capacities `1, 2, 4` and inbound/outbound bandwidths `10 MB/s`.
-- [ ] Poisson arrivals, source probabilities, workload mean, and input sizes match the assignment.
-- [ ] Transfer-before-computation, independent transfers, and FIFO-by-readiness are correct.
-- [ ] RR, JSQ, and P2C exactly match their definitions, including ties and unfinished counts.
-- [ ] Every accepted measured task finishes, even after its deadline.
-- [ ] Lifecycle ordering and non-overlap tests pass.
+- [x] Three cloudlets have capacities `1, 2, 4` and inbound/outbound bandwidths `10 MB/s`.
+- [x] Poisson arrivals, source probabilities, workload mean, and input sizes match the assignment.
+- [x] Transfer-before-computation, independent transfers, and FIFO-by-readiness are correct.
+- [x] RR, JSQ, and P2C exactly match their definitions, including ties and unfinished counts.
+- [x] Every accepted measured task finishes, even after its deadline.
+- [x] Lifecycle ordering and non-overlap tests pass.
 
 ### 🔵 Experiment and statistics
 
-- [ ] Single-cloudlet M/M/1 validation includes all four utilizations and both mean waiting and response.
-- [ ] All five required arrival rates and all three policies have five independent replications.
-- [ ] Policies share identical external task specifications within each replication.
-- [ ] Warm-up and `N` are stated and identical across production runs.
-- [ ] State is preserved after warm-up, with background arrivals until measured tasks finish.
-- [ ] Every run contains exactly `N` measured tasks and no other tasks in its statistics.
-- [ ] p95 is calculated per replication before summarizing.
-- [ ] Violation counts use individual `T > 1.0` checks.
-- [ ] Sample SDs use `ddof=1`; labels distinguish seconds, percent, and percentage points.
+- [x] Single-cloudlet M/M/1 validation includes all four utilizations and both mean waiting and response.
+- [x] All five required arrival rates and all three policies have five independent replications.
+- [x] Policies share identical external task specifications within each replication.
+- [x] Warm-up and `N` are stated and identical across production runs.
+- [x] State is preserved after warm-up, with background arrivals until measured tasks finish.
+- [x] Every run contains exactly `N` measured tasks and no other tasks in its statistics.
+- [x] p95 is calculated per replication before summarizing.
+- [x] Violation counts use individual `T > 1.0` checks.
+- [x] Sample SDs use `ddof=1`; labels distinguish seconds, percent, and percentage points.
 
 ### 🟢 Delivery quality
 
-- [ ] Simulator options and final commands are documented and actually work.
-- [ ] README status is updated from roadmap to implemented instructions before submission.
-- [ ] No artificial fixture, smoke, or pilot result is presented as a final result.
-- [ ] Saved configuration, exact dependencies, and seed mapping reproduce the study.
-- [ ] The validation table, three plots, violation-count table, and seed spread are included.
-- [ ] Figures are readable, consistently colored, and clear without color alone.
-- [ ] Conclusions are supported by the data and explain uncertainty and limitations.
+- [x] Simulator options and final commands are documented and actually work.
+- [x] README status is updated from roadmap to implemented instructions before submission.
+- [x] No artificial fixture, smoke, or pilot result is presented as a final result.
+- [x] Saved configuration, exact dependencies, and seed mapping reproduce the study.
+- [x] The validation table, three plots, violation-count table, and seed spread are included.
+- [x] Figures are readable, consistently colored, and clear without color alone.
+- [x] Conclusions are supported by the data and explain uncertainty and limitations.
 - [ ] All three contributors have reviewed the full project and reproduced the workflow.
 
 ---

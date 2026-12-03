@@ -23,8 +23,8 @@ class RoutingPolicy(Protocol):
 
 
 _COMPLETION_PRIORITY = 0
-_ARRIVAL_PRIORITY = 1
-_READY_PRIORITY = 2
+_READY_PRIORITY = 1
+_ARRIVAL_PRIORITY = 2
 
 
 def calculate_transfer_time(

@@ -78,7 +78,7 @@ def test_short_stream_cannot_complete_measured_cohort():
     cloudlet = CloudletConfig("A", 1.0, 10.0, 10.0)
     tasks = [TaskSpec(0, 0.0, 0, 1.0, 1.0)]
 
-    with pytest.raises(ValueError, match="before all measured tasks"):
+    with pytest.raises(ValueError, match="measured tasks were completed"):
         simulate_multi_cloudlet(
             tasks=tasks,
             cloudlets=(cloudlet,),
