@@ -1,8 +1,9 @@
+
 """Simulate task transfers, waiting queues, and computation at cloudlets."""
 
 from collections import deque
 from collections.abc import Iterable, Sequence
-from heapq import heapify, heappop, heappush  # to process events chronologically
+from heapq import heapify, heappop, heappush
 from typing import Protocol
 
 import numpy as np
@@ -22,8 +23,8 @@ class RoutingPolicy(Protocol):
 
 
 _COMPLETION_PRIORITY = 0
-_READY_PRIORITY = 1
-_ARRIVAL_PRIORITY = 2
+_ARRIVAL_PRIORITY = 1
+_READY_PRIORITY = 2
 
 
 def calculate_transfer_time(
@@ -67,15 +68,20 @@ def schedule_task(
     server_available_at: float,
     is_measured: bool,
 ) -> TaskResult:
-    """Schedule one task on its destination and record its lifecycle.
-
-    server_available_at is when the destination can start its next computation.
-    """
+    """Schedule one task and record its lifecycle."""
 
     transfer_time = calculate_transfer_time(
-        task, destination, cloudlets, transfers_enabled
+        task,
+        destination,
+        cloudlets,
+        transfers_enabled,
     )
-    service_time = calculate_service_time(task, destination, cloudlets)
+
+    service_time = calculate_service_time(
+        task,
+        destination,
+        cloudlets,
+    )
 
     ready_time = task.arrival_time + transfer_time
     start_time = max(ready_time, server_available_at)
@@ -96,32 +102,43 @@ def simulate_single_cloudlet(
     cloudlet: CloudletConfig,
     trace: list[str] | None = None,
 ) -> list[TaskResult]:
-    """Run local tasks through one FIFO cloudlet using an event heap.
-
-    This first-milestone simulation processes arrival and completion events in
-    timestamp order. Completions win ties so the server is free before a task
-    arriving at the same instant. It is a local-only prototype; the future
-    multi-cloudlet engine will add routing and remote transfers.
-
-    If trace is a list, human-readable event lines are appended to it.
-    """
+    """Run local tasks through one FIFO cloudlet using an event heap."""
 
     cloudlets = (cloudlet,)
+
     results: list[TaskResult] = []
-    completed_measured = 0
+
     waiting: deque[TaskSpec] = deque()
+
     server_busy = False
 
-    # Event tuple: (time, priority, task_id, kind, payload).
+    # Create arrival events.
     events = [
-        (task.arrival_time, _ARRIVAL_PRIORITY, task.task_id, "arrival", task)
+        (
+            task.arrival_time,
+            _ARRIVAL_PRIORITY,
+            task.task_id,
+            "arrival",
+            task,
+        )
         for task in tasks
     ]
+
     heapify(events)
 
-    def start_task(task: TaskSpec, start_time: float) -> None:
-        service_time = calculate_service_time(task, 0, cloudlets)
+    def start_task(
+        task: TaskSpec,
+        start_time: float,
+    ) -> None:
+
+        service_time = calculate_service_time(
+            task,
+            0,
+            cloudlets,
+        )
+
         finish_time = start_time + service_time
+
         result = TaskResult(
             task=task,
             destination=0,
@@ -130,11 +147,20 @@ def simulate_single_cloudlet(
             finish_time=finish_time,
             is_measured=True,
         )
+
         results.append(result)
+
         heappush(
             events,
-            (finish_time, _COMPLETION_PRIORITY, task.task_id, "completion", result),
+            (
+                finish_time,
+                _COMPLETION_PRIORITY,
+                task.task_id,
+                "completion",
+                result,
+            ),
         )
+
         if trace is not None:
             trace.append(
                 f"{start_time:6.2f}  START       task {task.task_id} "
@@ -142,31 +168,55 @@ def simulate_single_cloudlet(
             )
 
     while events:
+
         time, _priority, task_id, kind, payload = heappop(events)
 
         if kind == "arrival":
+
             task = payload
+
             if trace is not None:
                 trace.append(
                     f"{time:6.2f}  ARRIVAL     task {task_id} "
                     f"(workload {task.workload:.2f})"
                 )
+
             waiting.append(task)
+
             if not server_busy:
+
                 server_busy = True
-                start_task(waiting.popleft(), time)
+
+                start_task(
+                    waiting.popleft(),
+                    time,
+                )
+
             elif trace is not None:
-                trace.append(f"{time:6.2f}  QUEUE       task {task_id} (server busy)")
+
+                trace.append(
+                    f"{time:6.2f}  QUEUE       task {task_id} "
+                    f"(server busy)"
+                )
+
             continue
 
         server_busy = False
+
         if trace is not None:
             trace.append(
-                f"{time:6.2f}  COMPLETION  task {task_id} (server free)"
+                f"{time:6.2f}  COMPLETION  task {task_id} "
+                f"(server free)"
             )
+
         if waiting:
+
             server_busy = True
-            start_task(waiting.popleft(), time)
+
+            start_task(
+                waiting.popleft(),
+                time,
+            )
 
     return results
 
@@ -181,75 +231,158 @@ def simulate_multi_cloudlet(
     warmup_arrivals: int = 0,
     measured_arrivals: int | None = None,
 ) -> list[TaskResult]:
-    """Simulate arrivals, transfers, queues, and computation across cloudlets.
+    """Simulate arrivals, transfers, queues, and computation.
 
-    Routing happens when a task arrives. Its ready event occurs after its
-    transfer delay. Each cloudlet has an independent FIFO queue ordered by
-    (ready_time, task_id).
+    Each cloudlet has an independent FIFO computation queue.
 
-    Events are processed in this order at equal timestamps:
+    Events at identical timestamps are processed in this order:
         1. Completion
-        2. Data ready
-        3. Arrival
+        2. Arrival
+        3. Data ready
 
-    With ``measured_arrivals=None``, every supplied task is measured and the
-    complete finite stream is processed. When ``measured_arrivals`` is set, the
-    first ``warmup_arrivals`` tasks are simulated normally, the next
-    ``measured_arrivals`` tasks are marked measured, and background arrivals
-    continue until every measured task has completed. Warm-up state is kept at
-    the measurement boundary; warm-up and background results have
-    ``is_measured=False``. Results are returned in task-ID order.
+    Warm-up tasks affect system state but are not measured.
+
+    When measured_arrivals is specified, background arrivals
+    continue until all measured tasks have completed.
+
+    When measured_arrivals is None, the entire finite task
+    stream is processed.
+
+    Results contain completed tasks in task-ID order.
     """
 
+    # ---------------------------------------------------------
+    # Input validation
+    # ---------------------------------------------------------
+
     if not cloudlets:
-        raise ValueError("At least one cloudlet is required.")
+        raise ValueError(
+            "At least one cloudlet is required."
+        )
 
-    task_list = list(tasks)
+    if warmup_arrivals < 0:
+        raise ValueError(
+            "Warm-up arrivals cannot be negative."
+        )
 
-    task_ids = [task.task_id for task in task_list]
-    if len(task_ids) != len(set(task_ids)):
-        raise ValueError("Task IDs must be unique.")
+    if (
+        measured_arrivals is not None
+        and measured_arrivals <= 0
+    ):
+        raise ValueError(
+            "Measured arrivals must be positive."
+        )
 
-    measure_cohort = measured_arrivals is not None
+    # ---------------------------------------------------------
+    # Continuous task stream
+    # ---------------------------------------------------------
+
+    task_iterator = iter(tasks)
+
+    seen_task_ids: set[int] = set()
+
+    last_arrival_key: tuple[float, int] | None = None
+
     number_of_cloudlets = len(cloudlets)
 
-    # One ready-time heap and one busy flag for each cloudlet.
-    waiting_queues: list[list[tuple[float, int, TaskSpec, bool]]] = [
+    # ---------------------------------------------------------
+    # Cloudlet state
+    # ---------------------------------------------------------
+
+    waiting_queues: list[
+        list[tuple[float, int, TaskSpec]]
+    ] = [
         [] for _ in cloudlets
     ]
+
     server_busy = [False] * number_of_cloudlets
 
-    # Number of routed tasks that have not completed at each cloudlet.
     unfinished_counts = [0] * number_of_cloudlets
 
     results: list[TaskResult] = []
 
-    # Event tuple:
-    # (event_time, priority, task_id, event_kind, payload).
-    events: list[tuple[float, int, int, str, object]] = [
-        (
-            task.arrival_time,
-            _ARRIVAL_PRIORITY,
-            task.task_id,
-            "arrival",
-            task,
-        )
-        for task in task_list
-    ]
-    heapify(events)
+    completed_measured = 0
 
-    def start_next_task(destination: int, current_time: float) -> None:
-        """Start the earliest-ready task waiting at one cloudlet."""
+    # Event format:
+    # (time, priority, task_id, event_type, payload)
+
+    events: list[
+        tuple[float, int, int, str, object]
+    ] = []
+
+    # ---------------------------------------------------------
+    # Schedule the next external arrival
+    # ---------------------------------------------------------
+
+    def schedule_next_arrival() -> None:
+
+        nonlocal last_arrival_key
+
+        task = next(task_iterator, None)
+
+        if task is None:
+            return
+
+        if task.task_id in seen_task_ids:
+            raise ValueError(
+                "Task IDs must be unique."
+            )
+
+        arrival_key = (
+            task.arrival_time,
+            task.task_id,
+        )
+
+        if (
+            last_arrival_key is not None
+            and arrival_key < last_arrival_key
+        ):
+            raise ValueError(
+                "Tasks must be provided in chronological order."
+            )
+
+        last_arrival_key = arrival_key
+
+        seen_task_ids.add(task.task_id)
+
+        heappush(
+            events,
+            (
+                task.arrival_time,
+                _ARRIVAL_PRIORITY,
+                task.task_id,
+                "arrival",
+                task,
+            ),
+        )
+
+    # ---------------------------------------------------------
+    # Start the next waiting task
+    # ---------------------------------------------------------
+
+    def start_next_task(
+        destination: int,
+        current_time: float,
+    ) -> None:
 
         queue = waiting_queues[destination]
 
         if server_busy[destination] or not queue:
             return
 
-        ready_time, task_id, task, is_measured = heappop(queue)
+        ready_time, task_id, task = heappop(queue)
 
-        start_time = max(current_time, ready_time)
-        service_time = calculate_service_time(task, destination, cloudlets)
+        start_time = max(
+            current_time,
+            ready_time,
+        )
+
+        service_time = calculate_service_time(
+            task,
+            destination,
+            cloudlets,
+        )
+
         finish_time = start_time + service_time
 
         result = TaskResult(
@@ -258,9 +391,16 @@ def simulate_multi_cloudlet(
             ready_time=ready_time,
             start_time=start_time,
             finish_time=finish_time,
-            is_measured=True,
+            is_measured=(
+                task.task_id >= warmup_arrivals
+                and (
+                    measured_arrivals is None
+                    or task.task_id
+                    < warmup_arrivals + measured_arrivals
+                )
+            ),
         )
-        results.append(result)
+
         server_busy[destination] = True
 
         heappush(
@@ -281,19 +421,35 @@ def simulate_multi_cloudlet(
                 f"(finishes at {finish_time:.2f})"
             )
 
+    # ---------------------------------------------------------
+    # Main simulation loop
+    # ---------------------------------------------------------
+
+    schedule_next_arrival()
+
     while events:
+
         time, _priority, task_id, kind, payload = heappop(events)
 
-        if kind == "arrival":
-            if not isinstance(payload, tuple):
-                raise RuntimeError("Invalid arrival event payload.")
+        # -----------------------------------------------------
+        # EVENT 1: Task arrival and routing
+        # -----------------------------------------------------
 
-            task, is_measured = payload
-            if not isinstance(task, TaskSpec):
-                raise RuntimeError("Invalid task in arrival event.")
+        if kind == "arrival":
+
+            if not isinstance(payload, TaskSpec):
+                raise RuntimeError(
+                    "Invalid arrival event payload."
+                )
+
+            task = payload
 
             if trace is not None:
-                trace.append(f"{time:6.2f}  ARRIVAL     task {task_id}")
+                trace.append(
+                    f"{time:6.2f}  ARRIVAL     task {task_id}"
+                )
+
+            # Select the destination using the routing policy.
 
             destination = policy.select_destination(
                 unfinished_counts,
@@ -302,11 +458,15 @@ def simulate_multi_cloudlet(
 
             if not 0 <= destination < number_of_cloudlets:
                 raise ValueError(
-                    f"Policy selected invalid cloudlet index: {destination}"
+                    f"Policy selected invalid cloudlet "
+                    f"index: {destination}"
                 )
 
-            # The task is unfinished from the moment it is routed.
+            # Count the task as unfinished immediately.
+
             unfinished_counts[destination] += 1
+
+            # Calculate transfer duration.
 
             transfer_time = calculate_transfer_time(
                 task,
@@ -314,21 +474,26 @@ def simulate_multi_cloudlet(
                 cloudlets,
                 transfers_enabled,
             )
-            ready_time = task.arrival_time + transfer_time
+
+            ready_time = (
+                task.arrival_time + transfer_time
+            )
 
             if trace is not None:
+
                 trace.append(
                     f"{time:6.2f}  ROUTING     task {task_id} "
                     f"-> cloudlet {destination}"
                 )
+
                 if transfer_time > 0:
+
                     trace.append(
                         f"{time:6.2f}  TRANSFER    task {task_id} "
                         f"(ready at {ready_time:.2f})"
                     )
 
-            # Keep the arrival stream extendable for background arrivals.
-            schedule_next_arrival()
+            # Schedule the data-ready event.
 
             heappush(
                 events,
@@ -337,19 +502,37 @@ def simulate_multi_cloudlet(
                     _READY_PRIORITY,
                     task_id,
                     "ready",
-                    (task, destination, is_measured),
+                    (task, destination),
                 ),
             )
 
+            # Retrieve the next external task.
+            # This also permits background arrivals.
+
+            schedule_next_arrival()
+
             continue
 
-        if kind == "ready":
-            if not isinstance(payload, tuple) or len(payload) != 3:
-                raise RuntimeError("Invalid ready event payload.")
+        # -----------------------------------------------------
+        # EVENT 2: Task becomes ready after data transfer
+        # -----------------------------------------------------
 
-            task, destination, is_measured = payload
+        if kind == "ready":
+
+            if (
+                not isinstance(payload, tuple)
+                or len(payload) != 2
+            ):
+                raise RuntimeError(
+                    "Invalid ready event payload."
+                )
+
+            task, destination = payload
+
             if not isinstance(task, TaskSpec):
-                raise RuntimeError("Invalid task in ready event.")
+                raise RuntimeError(
+                    "Invalid task in ready event."
+                )
 
             if trace is not None:
                 trace.append(
@@ -357,27 +540,52 @@ def simulate_multi_cloudlet(
                     f"at cloudlet {destination}"
                 )
 
-            # Heap ordering guarantees earliest ready time, then task ID.
+            # FIFO ordered by ready time, then task ID.
+
             heappush(
                 waiting_queues[destination],
-                (time, task_id, task, is_measured),
+                (
+                    time,
+                    task_id,
+                    task,
+                ),
             )
-            start_next_task(destination, time)
+
+            # Start computation if the cloudlet is available.
+
+            start_next_task(
+                destination,
+                time,
+            )
+
             continue
 
+        # -----------------------------------------------------
+        # EVENT 3: Computation completes
+        # -----------------------------------------------------
+
         if kind == "completion":
+
             if not isinstance(payload, TaskResult):
-                raise RuntimeError("Invalid completion event payload.")
+                raise RuntimeError(
+                    "Invalid completion event payload."
+                )
 
             result = payload
+
             destination = result.destination
 
-            server_busy[destination] = False
-            unfinished_counts[destination] -= 1
-            results.append(result)
+            # Free the cloudlet.
 
-            if result.is_measured:
-                measured_completed += 1
+            server_busy[destination] = False
+
+            # Remove the completed task from unfinished counts.
+
+            unfinished_counts[destination] -= 1
+
+            # Store only completed results.
+
+            results.append(result)
 
             if trace is not None:
                 trace.append(
@@ -385,10 +593,48 @@ def simulate_multi_cloudlet(
                     f"on cloudlet {destination}"
                 )
 
-            # Start the next waiting task, if one exists.
-            start_next_task(destination, time)
+            # Update the measured-task completion counter.
+
+            if result.is_measured:
+
+                completed_measured += 1
+
+            # Stop when all measured tasks have completed.
+
+            if (
+                measured_arrivals is not None
+                and completed_measured == measured_arrivals
+            ):
+                break
+
+            # Start the next waiting task.
+
+            start_next_task(
+                destination,
+                time,
+            )
+
             continue
 
-        raise RuntimeError(f"Unknown event type: {kind}")
+        raise RuntimeError(
+            f"Unknown event type: {kind}"
+        )
 
-    return sorted(results, key=lambda result: result.task.task_id)
+    # ---------------------------------------------------------
+    # Verify the measurement cohort
+    # ---------------------------------------------------------
+
+    if (
+        measured_arrivals is not None
+        and completed_measured != measured_arrivals
+    ):
+        raise ValueError(
+            "Not enough measured tasks were completed."
+        )
+
+    # Return completed tasks in task-ID order.
+
+    return sorted(
+        results,
+        key=lambda result: result.task.task_id,
+    )
