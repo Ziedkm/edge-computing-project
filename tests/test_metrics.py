@@ -2,8 +2,8 @@
 
 import numpy as np
 import pytest
-from metrics import ReplicatedMetrics, AggregatedMetrics, calculate_replicated_metrics, calculate_aggregated_metrics
-from models import TaskSpec, TaskResult
+from edge_sim.metrics import ReplicatedMetrics, AggregatedMetrics, calculate_replicated_metrics, calculate_aggregated_metrics
+from edge_sim.models import TaskSpec, TaskResult
 
 
 def make_task_results(id, arrival_time, source, workload, data_size, destination = 0,waiting_s = 0.0, service_s=0.0, is_measured = True):

@@ -7,7 +7,7 @@
 
 Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of Two Choices (P2C)** in a heterogeneous edge-computing system. The goal is a correct, reproducible comparison of response times and deadline violations—not to invent a new routing algorithm or make one policy win.
 
-> **Current status:** the core modules are implemented and 301 tests pass, but the full experiment engine and analysis are not finished. See [Implementation status](#0-implementation-status) for what is done, what remains, and the next step. Do not treat the target commands or report outline as working results yet.
+> **Current status:** the engine and analysis modules are present, and the complete suite passes with **318 tests**. See [Implementation status](#0-implementation-status) for done and remaining work.
 
 **Source of truth:** [routing project edge computing.md](<routing project edge computing.md>). The assignment takes precedence if anything here conflicts with it. The PDF version is also included. The referenced reading, `hotpns16.pdf`, is not currently in this repository; obtain it and read Sections II–III before finalizing the model.
 
@@ -36,7 +36,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 
 ## 0. Implementation status
 
-**Last verified:** 27 November 2026. **Test suite:** 301 tests pass. Passing tests confirm that the implemented pieces behave as designed; they do **not** mean the policy comparison is complete, and they say nothing yet about which policy performs better.
+**Last verified:** 27 November 2026. **Test suite:** 318 tests pass. Passing tests confirm that the implemented pieces behave as designed; they do **not** mean the policy comparison is complete, and they say nothing yet about which policy performs better.
 
 ### Implemented
 
@@ -48,32 +48,28 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 | Setup CLI | `--help`, `--version`, and `check-config` |
 | Task generation | Configuration-driven, repeatable Poisson stream with source, workload, and data size; dedicated tests |
 | Routing policies | RR, JSQ, and P2C with rotation, tie, error, and non-mutation tests |
-| Simulator helpers | Transfer time, computation time, single-task scheduling, and a tested event-driven single-cloudlet prototype with a demo |
-| Test suite | 301 passing tests |
+| Single-cloudlet simulator | Event-driven FIFO prototype with a hand-checked demo |
+| Multi-cloudlet prototype | Routing, independent transfers, per-cloudlet FIFO, warm-up, measured cohort, background arrivals, and stopping |
+| Analysis modules | Metrics, M/M/1 validation, and plotting modules added; metrics tests pass, but end-to-end integration remains pending |
+| Test suite | 318 passing tests |
 
 ### Not implemented yet
 
 | Area | Remaining work |
 | --- | --- |
-| Event-driven simulation | Extend the single-cloudlet event heap to route tasks across all cloudlets in time order |
-| Multi-cloudlet FIFO and ties | Computation order by data-ready time; task-ID ties; completions processed before arrivals at the same timestamp |
-| Unfinished counts | Count transferring, waiting, and computing tasks for JSQ and P2C |
-| Measurement | Warm-up state, measured task cohort, background arrivals, and the stopping rule |
-| Random streams | Identical exogenous inputs across policies with independent routing streams |
-| Metrics | Mean response time, within-run p95, deadline violations, and seed spread |
-| Validation | Single-cloudlet M/M/1 comparison |
+| Random streams | Identical external input per policy and independent routing streams in integrated runs |
+| Validation | Run and inspect the M/M/1 comparison |
 | Experiment runner | 5 arrival rates × 3 policies × 5 replications = 75 saved runs |
 | CLI execution | `run`, `validate`, and `summarize` subcommands |
 | Outputs | Per-run CSV/JSON, metadata, figures, and tables |
 | Report | Results, uncertainty, discussion, and limitations; `report/report.md` is still an outline |
-| Remaining tests | Multi-cloudlet FIFO/readiness, event ties, counts, measurement boundaries, reproducibility, and aggregation |
+| Remaining tests | Reproducibility and aggregation |
 
 ### Next step
 
-1. Extend the single-cloudlet event heap to multiple cloudlets: add routing, data-ready events, and remote transfers.
-2. Track unfinished counts separately from ready queues so JSQ and P2C use the correct state.
-3. Add warm-up, measurement, and background arrivals.
-4. Add metrics and M/M/1 validation before running the 75-run comparison and producing the report.
+1. Integrate the measured engine with metrics and the M/M/1 validation.
+2. Add the experiment runner, CLI commands, saved outputs, figures, and report results.
+3. Pilot the setup, check warm-up/sample sensitivity, and audit a clean reproduction.
 
 **No simulation results have been produced yet.** The report outline must not be filled from fixtures, smoke tests, or expected values.
 
@@ -438,10 +434,11 @@ Split by stable module boundaries so all three people can work in parallel witho
 
 - [x] Implement transfer duration, computation duration, and single-task lifecycle scheduling helpers with hand-calculated tests.
 - [x] Begin with a single-cloudlet FIFO run over several hand-entered arrivals and workloads.
-- [x] Implement the event heap, FIFO queue, resource availability, and completion events for one cloudlet.
-- [ ] Extend the event engine to three cloudlets with independent transfers and zero-duration local transfers.
-- [ ] Track assigned unfinished counts separately from ready queues.
-- [x] Implement task logging and lifecycle assertions.
+- [x] Implement a multi-cloudlet event prototype with routing, independent transfers, and per-cloudlet FIFO queues.
+- [x] Correct ready-before-arrival priority and verify it with a deterministic test.
+- [x] Track assigned unfinished counts inline and decrement them only on completion.
+- [x] Add focused tests for unfinished counts and independent transfer overlap.
+- [x] Add lifecycle assertions for `a <= r <= b <= f` and non-overlapping computation.
 - [x] Check a tiny trace by hand before introducing random inputs.
 
 **Checkpoint:** no overlapping computations at one cloudlet; no task starts before data are ready; the trace matches manual calculations.
@@ -459,17 +456,17 @@ Split by stable module boundaries so all three people can work in parallel witho
 
 ### Step 4 — Add measurement and stopping logic
 
-- [ ] Process a configurable number of warm-up arrivals without resetting any state afterward.
-- [ ] Mark the next `N` external task IDs as measured.
-- [ ] Continue background external arrivals after the measured cohort has arrived.
-- [ ] Stop only when every measured task has completed; do not wait for the whole system to empty.
-- [ ] Compute statistics only from the measured cohort, regardless of completion order.
+- [x] Process a configurable number of warm-up arrivals without resetting any state afterward.
+- [x] Mark the next `N` external task IDs as measured.
+- [x] Continue background external arrivals after the measured cohort has arrived.
+- [x] Stop only when every measured task has completed; do not wait for the whole system to empty.
+- [x] Compute statistics only from the measured cohort, regardless of completion order.
 
 **Checkpoint:** each policy has exactly the same `N` measured task IDs within a replication; no warm-up or background tasks enter reported metrics.
 
 ### Step 5 — Validate, then pilot
 
-Current coverage is limited to setup, policy, task-generation, and simulator-helper tests. The engine, measurement, validation, and aggregation tests below are not ready yet.
+Current coverage includes setup, policy, task-generation, simulator-helper, single-cloudlet, multi-cloudlet event, measurement, and engine-invariant tests. Validation and end-to-end aggregation tests are not ready yet.
 
 - [ ] Pass the deterministic tests in Section 8.
 - [ ] Run M/M/1 validation before interpreting any policy comparison.
