@@ -17,7 +17,70 @@ class AlwaysFirstCloudlet:
     def select_destination(self, unfinished_counts, routing_rng):
         return 0
 
+def test_warmup_tasks_are_not_measured():
+    cloudlets = (
+        CloudletConfig("A", 1.0, 10.0, 10.0),
+    )
 
+    tasks = [
+        TaskSpec(
+            task_id=i,
+            arrival_time=float(i),
+            source=0,
+            workload=2.0,
+            data_mb=1.0,
+        )
+        for i in range(5)
+    ]
+
+    results = simulate_multi_cloudlet(
+        tasks=tasks,
+        cloudlets=cloudlets,
+        policy=RoundRobinPolicy(),
+        routing_rng=np.random.default_rng(42),
+        warmup_arrivals=2,
+    )
+
+    assert len(results) == 5
+
+    assert [r.is_measured for r in results] == [
+        False, False, True, True, True
+    ]
+
+    assert results[2].start_time == pytest.approx(4.0)
+def test_measurement_phase():
+    cloudlets = (
+        CloudletConfig("A", 1.0, 10.0, 10.0),
+    )
+
+    tasks = [
+        TaskSpec(
+            task_id=i,
+            arrival_time=float(i),
+            source=0,
+            workload=2.0,
+            data_mb=1.0,
+        )
+        for i in range(8)
+    ]
+
+    results = simulate_multi_cloudlet(
+        tasks=tasks,
+        cloudlets=cloudlets,
+        policy=RoundRobinPolicy(),
+        routing_rng=np.random.default_rng(42),
+        warmup_arrivals=2,
+        measured_arrivals=3,
+    )
+
+    measured_ids = [
+        r.task.task_id
+        for r in results
+        if r.is_measured
+    ]
+
+    assert measured_ids == [2, 3, 4]
+    assert len(measured_ids) == 3
 def test_remote_transfer_uses_slower_bandwidth():
     cloudlets = (
         CloudletConfig("A", 1.0, 10.0, 10.0),

@@ -173,6 +173,7 @@ def simulate_multi_cloudlet(
     transfers_enabled: bool = True,
     trace: list[str] | None = None,
     warmup_arrivals: int = 0,
+    measured_arrivals: int | None = None,
 ) -> list[TaskResult]:
     """Simulate arrivals, transfers, queues, and computation across cloudlets.
 
@@ -247,7 +248,13 @@ def simulate_multi_cloudlet(
             ready_time=ready_time,
             start_time=start_time,
             finish_time=finish_time,
-            is_measured=task.task_id >= warmup_arrivals,
+            is_measured=(
+                task.task_id >= warmup_arrivals
+                and (
+                    measured_arrivals is None
+                    or task.task_id < warmup_arrivals + measured_arrivals
+                )
+            ),
         )
         results.append(result)
         server_busy[destination] = True
