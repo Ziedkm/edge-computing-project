@@ -7,7 +7,7 @@
 
 Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of Two Choices (P2C)** in a heterogeneous edge-computing system. The goal is a correct, reproducible comparison of response times and deadline violations—not to invent a new routing algorithm or make one policy win.
 
-> **Current status:** the engine and analysis modules are present, and the complete suite passes with **318 tests**. See [Implementation status](#0-implementation-status) for done and remaining work.
+> **Current status:** the 75-run study, figures, tables, and report are complete, and the suite passes with **326 tests**. See [Implementation status](#0-implementation-status) for the remaining review and reproducibility checks.
 
 **Source of truth:** [routing project edge computing.md](<routing project edge computing.md>). The assignment takes precedence if anything here conflicts with it. The PDF version is also included. The referenced reading, `hotpns16.pdf`, is not currently in this repository; obtain it and read Sections II–III before finalizing the model.
 
@@ -36,7 +36,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 
 ## 0. Implementation status
 
-**Last verified:** 27 November 2026. **Test suite:** 318 tests pass. Passing tests confirm that the implemented pieces behave as designed; they do **not** mean the policy comparison is complete, and they say nothing yet about which policy performs better.
+**Last verified:** 27 November 2026. **Test suite:** 326 tests pass. Passing tests confirm that the implemented pieces behave as designed; they do **not** mean the policy comparison is complete, and they say nothing yet about which policy performs better.
 
 ### Implemented
 
@@ -50,20 +50,21 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 | Routing policies | RR, JSQ, and P2C with rotation, tie, error, and non-mutation tests |
 | Single-cloudlet simulator | Event-driven FIFO prototype with a hand-checked demo |
 | Multi-cloudlet prototype | Routing, independent transfers, per-cloudlet FIFO, warm-up, measured cohort, background arrivals, and stopping |
-| Analysis modules | Metrics, M/M/1 validation, and plotting modules implemented; validation and plotting run standalone but are not wired into the CLI |
-| Test suite | 318 passing tests |
+| Engine integration | Real configuration, task stream, all three policies, and measured-cohort selection tested together |
+| Experiment runner | Paired task seeds, separate routing RNGs, per-run metrics, summary metrics, and saved CSV/JSON |
+| CLI and outputs | `run`, `validate`, and `summarize`; per-run/summary CSVs, metadata, figures, and tables |
+| Final study | 75 production runs saved in `results/final/` |
+| Report | Validation table, figures, violation table, discussion, and limitations written |
+| Analysis modules | Metrics, M/M/1 validation, and plotting modules implemented and exposed through the CLI |
+| Test suite | 326 passing tests |
 
 ### Not implemented yet
 
 | Area | Remaining work |
 | --- | --- |
-| Random streams | Identical external input per policy and independent routing streams in integrated runs |
-| Validation | Choose final warm-up/measured settings from the sensitivity results and write the validation table |
-| Experiment runner | 5 arrival rates × 3 policies × 5 replications = 75 saved runs |
-| CLI execution | `run`, `validate`, and `summarize` subcommands |
-| Outputs | Per-run CSV/JSON, metadata, figures, and tables |
-| Report | Results, uncertainty, discussion, and limitations; `report/report.md` is still an outline |
-| Remaining tests | End-to-end aggregation and clean-environment reproducibility |
+| Final review | Check the report wording and reconcile the validation sensitivity with the frozen 10k/50k protocol |
+| Reproducibility | Record the final code revision and reproduce the workflow in a clean environment |
+| Submission | Complete the final checklist and package the report, figures, and tables |
 
 ### Latest validation run
 
@@ -71,14 +72,16 @@ The full `configs/validation.yaml` run completed with 10,000 warm-up and 50,000 
 
 A sensitivity rerun at `rho=0.85` reduced both errors: **50,000 warm-up + 100,000 measured** gave **3.1% waiting** and **2.6% response** errors; **10,000 warm-up + 100,000 measured with 10 replications** gave **3.5%** and **3.0%**. This indicates a sample/warm-up effect rather than an engine defect. The final warm-up and sample sizes still need to be frozen by the team.
 
+A short engine-plus-metrics smoke completed at arrival rates **1 and 5 tasks/s** for RR, JSQ, and P2C using 200 warm-up and 1,000 measured tasks per run. These are smoke values only and must not be used as the final policy comparison.
+
 ### Next step
 
-1. Choose and freeze the final warm-up/measured settings; the sensitivity run supports 50k warm-up + 100k measured for the high load.
-2. Integrate the measured engine with the experiment runner and saved outputs.
-3. Add the CLI `run`, `validate`, and `summarize` commands, then produce figures and report results.
-4. Pilot the full pipeline and audit a clean reproduction.
+1. Review the report and confirm that the selected protocol and validation caveat are acceptable.
+2. Commit the runner, CLI, tests, final outputs, figures, tables, and report.
+3. Run the complete workflow from a clean environment.
+4. Complete the final submission checklist.
 
-**No policy-comparison results have been produced yet.** Only the validation summary exists; do not fill the report from fixtures, smoke tests, or expected values.
+**Final results are available in `results/final/`.** Do not replace them with smoke or fixture values.
 
 ## 1. Success criteria and scope
 
@@ -224,14 +227,14 @@ edge-computing-project/
 ├── src/
 │   └── edge_sim/
 │       ├── __init__.py
-│       ├── __main__.py       # Help, version, and check-config entry point
+│       ├── __main__.py       # CLI: check-config, run, validate, summarize
 │       ├── config.py         # Config loading and input validation
 │       ├── models.py         # Task, cloudlet, events, result records
 │       ├── workload.py       # Implemented configuration-driven task stream
 │       ├── policies.py       # Implemented and tested: RR, JSQ, P2C
 │       ├── simulator.py      # Event engine, transfers, FIFO, and measurement
 │       ├── metrics.py        # Implemented metric calculations
-│       ├── experiments.py    # Not implemented: replication matrix and orchestration
+│       ├── experiments.py    # Implemented matrix runner and saved outputs
 │       ├── validation.py     # Implemented M/M/1 comparison
 │       └── plotting.py       # Implemented figure generation
 ├── tests/
@@ -246,7 +249,8 @@ edge-computing-project/
 │   ├── test_policies.py      # Implemented RR/JSQ/P2C checks
 │   ├── test_workload.py      # Implemented generator checks
 │   ├── test_metrics.py       # Implemented metrics checks
-│   └── test_experiments.py   # Not implemented yet
+│   ├── test_experiments.py   # Implemented matrix, seeds, and output checks
+│   └── test_integration.py   # Real config, generator, policies, and engine
 ├── results/                 # Generated; ignore bulk outputs in Git
 └── report/
     ├── report.md
@@ -348,49 +352,26 @@ The other two contributors should each create a fresh environment, install the l
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]" --no-deps
 ```
 
-### 5.3 Available setup commands and target simulation interface
+### 5.3 Available commands
 
-The following setup commands work now. A successful configuration check does
-not run a simulation or establish analytical correctness.
+The following commands are available. `check-config` and the demo do not run
+the full study; `run` executes the configured policy matrix, and `summarize`
+produces figures and tables from its `summary.csv`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m edge_sim --help
 .\.venv\Scripts\python.exe -m edge_sim --version
 .\.venv\Scripts\python.exe -m edge_sim check-config --config configs/experiment.yaml
 .\.venv\Scripts\python.exe -m edge_sim check-config --config configs/validation.yaml
+.\.venv\Scripts\python.exe -m edge_sim run --config configs/experiment.yaml --output results/final
+.\.venv\Scripts\python.exe -m edge_sim validate --config configs/validation.yaml --output results/validation
+.\.venv\Scripts\python.exe -m edge_sim summarize --input results/final --output report
 .\.venv\Scripts\python.exe scripts\single_cloudlet_event_demo.py
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-The equivalent installed console command is `.\.venv\Scripts\edge-sim.exe`.
-Every new source/test module starts with a purpose docstring; configuration and
-packaging files use leading `#` comments, and the report uses an HTML comment.
-
-🟡 The `run`, `validate`, and `summarize` subcommands below are the agreed
-**target interface, not commands already available in this repository**. The task
-generator and routing policies exist, but the event engine, measurement logic,
-metrics, and analysis commands are still missing. Implement those next, following
-the shared contracts and deterministic checks in Sections 4 and 8.
-
-```powershell
-# Show available commands
-.\.venv\Scripts\python.exe -m edge_sim --help
-
-# Run deterministic unit and integration tests
-.\.venv\Scripts\python.exe -m pytest -q
-
-# Validate the single-cloudlet model against M/M/1 theory
-.\.venv\Scripts\python.exe -m edge_sim validate --config configs/validation.yaml --output results/validation
-
-# Short integration run; never use smoke results in the final report
-.\.venv\Scripts\python.exe -m edge_sim run --config configs/experiment.yaml --warmup-arrivals 100 --measured-arrivals 1000 --output results/smoke
-
-# Full required experiment
-.\.venv\Scripts\python.exe -m edge_sim run --config configs/experiment.yaml --output results/final
-
-# Rebuild figures and tables from saved run-level metrics
-.\.venv\Scripts\python.exe -m edge_sim summarize --input results/final --output report
-```
+Use `--warmup-arrivals`, `--measured-arrivals`, and `--replications` for a
+small smoke run. Use `--overwrite` only when intentionally replacing output.
 
 Make output handling explicit: fail if a run directory already contains results unless an intentional `--overwrite` option is given. Smoke runs and final runs must never be mixed.
 
@@ -456,9 +437,9 @@ Split by stable module boundaries so all three people can work in parallel witho
 ### Step 3 — Implement policies and reproducible random inputs
 
 - [x] Implement RR, then JSQ, then P2C exactly as specified, with dedicated tests.
-- [ ] Use `numpy.random.Generator` instances with separate exogenous and routing streams.
+- [x] Use `numpy.random.Generator` instances with separate exogenous and routing streams.
 - [x] Add independent Poisson arrivals, sources, workloads, and data sizes through a configuration-driven seeded generator.
-- [ ] Verify that policies see identical external task specifications by task ID in integrated runs.
+- [x] Verify that policies see identical external task specifications by task ID in integrated runs.
 - [x] Unit-test RR rotation, JSQ minima and tie candidates, and P2C sampling without replacement.
 - [ ] Test unfinished-count updates with the integrated engine.
 
@@ -481,7 +462,7 @@ Current coverage includes setup, policy, task-generation, simulator-helper, sing
 - [x] Pass the deterministic tests in Section 8.
 - [x] Run M/M/1 validation before interpreting any policy comparison.
 - [x] Investigate the 7.0% waiting and 6.0% response errors at `rho=0.85`; longer warm-up/sample reduced them below 4%.
-- [ ] Run a short full-pipeline smoke test.
+- [x] Run a short full-pipeline smoke test.
 - [ ] Pilot the lowest and highest required arrival rates; examine warm-up sensitivity and seed variability.
 - [ ] Increase warm-up/sample sizes if estimates are unstable; freeze the settings before the final matrix.
 
@@ -489,10 +470,10 @@ Current coverage includes setup, policy, task-generation, simulator-helper, sing
 
 ### Step 6 — Run the final matrix and prepare deliverables
 
-- [ ] Execute `5 arrival rates × 3 policies × 5 replications = 75` production simulations.
-- [ ] Save run-level metrics, configuration snapshots, seed mappings, and software versions.
-- [ ] Generate tables and plots from saved outputs, not manually transcribed values.
-- [ ] Write the discussion from observed evidence, including uncertainty and limitations.
+- [x] Execute `5 arrival rates × 3 policies × 5 replications = 75` production simulations.
+- [x] Save run-level metrics, configuration snapshots, seed mappings, and software versions.
+- [x] Generate tables and plots from saved outputs, not manually transcribed values.
+- [x] Write the discussion from observed evidence, including uncertainty and limitations.
 - [ ] Reproduce the complete workflow from a fresh environment before submission.
 
 ## 8. Validation and automated tests
@@ -639,13 +620,11 @@ Use sample SD (`ddof=1`), not population SD. There should be **75 run-level reco
 | Proposed output | Contents |
 | --- | --- |
 | `results/validation/mm1_summary.csv` | Theory, simulated means, SDs, relative errors, sample sizes, utilization |
-| `results/final/run_metrics.csv` | One row per arrival rate, policy, replication; sample sizes, means, p95, violation count and percentage |
+| `results/final/runs.csv` | One row per arrival rate, policy, replication; sample sizes, means, p95, violation count and percentage, seeds |
 | `results/final/summary.csv` | One row per arrival rate and policy; mean and sample SD of every required run-level metric |
-| `results/final/config_snapshot.yaml` | Actual effective configuration, including command-line overrides |
-| `results/final/metadata.json` | Seed mapping, Python/dependency versions, code revision when available, run date, quantile method |
-| `results/final/task_results.csv.gz` | Optional detailed trace for audits; keep small traces for tests and avoid committing bulk logs |
-| `report/tables/` | Final validation and policy-comparison tables generated from saved CSVs |
-| `report/figures/` | Three required figures, preferably in PNG and PDF |
+| `results/final/metadata.json` | Effective configuration, seed mapping, software version, and run settings |
+| `report/tables/summary_metrics.csv` | Final table copied from the saved summary CSV |
+| `report/figures/` | Three required figures in PNG and PDF |
 
 Useful run-level columns:
 

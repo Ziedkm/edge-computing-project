@@ -13,13 +13,15 @@ from edge_sim.config import load_config
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_help_lists_only_implemented_commands(capsys):
+def test_help_lists_available_commands(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--help"])
     assert exc.value.code == 0
     output = capsys.readouterr().out
     assert "check-config" in output
-    assert "not implemented yet" in output
+    assert "run" in output
+    assert "validate" in output
+    assert "summarize" in output
 
 
 def test_version(capsys):
@@ -70,8 +72,8 @@ def test_missing_file_has_actionable_error(tmp_path, capsys):
     assert "Cannot load configuration" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("args", [[], ["run"], ["check-config"]])
-def test_missing_or_unimplemented_command_is_rejected(args):
+@pytest.mark.parametrize("args", [[], ["check-config"]])
+def test_missing_command_is_rejected(args):
     with pytest.raises(SystemExit) as exc:
         main(args)
     assert exc.value.code == 2
@@ -84,3 +86,79 @@ def test_installed_module_runs_outside_repository(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert "check-config" in result.stdout
+    assert "summarize" in result.stdout
+
+
+def test_run_command_saves_small_experiment(tmp_path, capsys):
+    output = tmp_path / "run"
+    code = main(
+        [
+            "run",
+            "--config",
+            str(ROOT / "configs" / "experiment.yaml"),
+            "--output",
+            str(output),
+            "--warmup-arrivals",
+            "2",
+            "--measured-arrivals",
+            "3",
+            "--replications",
+            "1",
+        ]
+    )
+
+    assert code == 0
+    assert (output / "runs.csv").exists()
+    assert (output / "summary.csv").exists()
+    assert (output / "metadata.json").exists()
+    assert "running 15 simulations" in capsys.readouterr().out.lower()
+
+
+def test_validate_command_writes_summary(tmp_path):
+    output = tmp_path / "validation"
+    code = main(
+        [
+            "validate",
+            "--config",
+            str(ROOT / "configs" / "validation.yaml"),
+            "--output",
+            str(output),
+            "--warmup-arrivals",
+            "2",
+            "--measured-arrivals",
+            "3",
+            "--replications",
+            "2",
+        ]
+    )
+
+    assert code == 0
+    assert (output / "mm1_summary.csv").exists()
+
+
+def test_summarize_command_writes_figures_and_table(tmp_path):
+    summary = tmp_path / "summary.csv"
+    summary.write_text(
+        "arrival_rate,policy,mean_response_s,sd_response_s,"
+        "mean_p95_response_s,sd_p95_response_s,"
+        "mean_violation_percent,sd_violation_percent\n"
+        "1,RR,1.0,0.1,1.5,0.1,10.0,1.0\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "report"
+
+    code = main(
+        [
+            "summarize",
+            "--input",
+            str(tmp_path),
+            "--output",
+            str(output),
+        ]
+    )
+
+    assert code == 0
+    assert (output / "tables" / "summary_metrics.csv").exists()
+    assert (output / "figures" / "mean_response_vs_arrival_rate.png").exists()
+    assert (output / "figures" / "mean_p95_response_vs_arrival_rate.png").exists()
+    assert (output / "figures" / "deadline_violations_vs_arrival_rate.png").exists()
