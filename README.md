@@ -50,7 +50,7 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 | Routing policies | RR, JSQ, and P2C with rotation, tie, error, and non-mutation tests |
 | Single-cloudlet simulator | Event-driven FIFO prototype with a hand-checked demo |
 | Multi-cloudlet prototype | Routing, independent transfers, per-cloudlet FIFO, warm-up, measured cohort, background arrivals, and stopping |
-| Analysis modules | Metrics, M/M/1 validation, and plotting modules added; metrics tests pass, but end-to-end integration remains pending |
+| Analysis modules | Metrics, M/M/1 validation, and plotting modules implemented; validation and plotting run standalone but are not wired into the CLI |
 | Test suite | 318 passing tests |
 
 ### Not implemented yet
@@ -58,20 +58,27 @@ Compare **Round Robin (RR)**, **Join the Shortest Queue (JSQ)**, and **Power of 
 | Area | Remaining work |
 | --- | --- |
 | Random streams | Identical external input per policy and independent routing streams in integrated runs |
-| Validation | Run and inspect the M/M/1 comparison |
+| Validation | Choose final warm-up/measured settings from the sensitivity results and write the validation table |
 | Experiment runner | 5 arrival rates × 3 policies × 5 replications = 75 saved runs |
 | CLI execution | `run`, `validate`, and `summarize` subcommands |
 | Outputs | Per-run CSV/JSON, metadata, figures, and tables |
 | Report | Results, uncertainty, discussion, and limitations; `report/report.md` is still an outline |
-| Remaining tests | Reproducibility and aggregation |
+| Remaining tests | End-to-end aggregation and clean-environment reproducibility |
+
+### Latest validation run
+
+The full `configs/validation.yaml` run completed with 10,000 warm-up and 50,000 measured tasks per replication. Waiting-time errors were **1.7%, 1.9%, 3.7%, and 7.0%** for `rho` 0.2, 0.5, 0.7, and 0.85. Response-time errors were **0.5%, 1.1%, 2.6%, and 6.0%**. The two `rho=0.85` errors exceed the 5% diagnostic threshold.
+
+A sensitivity rerun at `rho=0.85` reduced both errors: **50,000 warm-up + 100,000 measured** gave **3.1% waiting** and **2.6% response** errors; **10,000 warm-up + 100,000 measured with 10 replications** gave **3.5%** and **3.0%**. This indicates a sample/warm-up effect rather than an engine defect. The final warm-up and sample sizes still need to be frozen by the team.
 
 ### Next step
 
-1. Integrate the measured engine with metrics and the M/M/1 validation.
-2. Add the experiment runner, CLI commands, saved outputs, figures, and report results.
-3. Pilot the setup, check warm-up/sample sensitivity, and audit a clean reproduction.
+1. Choose and freeze the final warm-up/measured settings; the sensitivity run supports 50k warm-up + 100k measured for the high load.
+2. Integrate the measured engine with the experiment runner and saved outputs.
+3. Add the CLI `run`, `validate`, and `summarize` commands, then produce figures and report results.
+4. Pilot the full pipeline and audit a clean reproduction.
 
-**No simulation results have been produced yet.** The report outline must not be filled from fixtures, smoke tests, or expected values.
+**No policy-comparison results have been produced yet.** Only the validation summary exists; do not fill the report from fixtures, smoke tests, or expected values.
 
 ## 1. Success criteria and scope
 
@@ -222,20 +229,23 @@ edge-computing-project/
 │       ├── models.py         # Task, cloudlet, events, result records
 │       ├── workload.py       # Implemented configuration-driven task stream
 │       ├── policies.py       # Implemented and tested: RR, JSQ, P2C
-│       ├── simulator.py      # Helpers and single-cloudlet FIFO; engine pending
-│       ├── metrics.py        # Per-task and per-replication metrics
-│       ├── experiments.py    # Replication matrix and orchestration
-│       ├── validation.py     # M/M/1 comparison
-│       └── plotting.py       # Figures from saved results
+│       ├── simulator.py      # Event engine, transfers, FIFO, and measurement
+│       ├── metrics.py        # Implemented metric calculations
+│       ├── experiments.py    # Not implemented: replication matrix and orchestration
+│       ├── validation.py     # Implemented M/M/1 comparison
+│       └── plotting.py       # Implemented figure generation
 ├── tests/
 │   ├── test_config.py        # Implemented schema and loader checks
 │   ├── test_cli.py           # Implemented CLI and configuration smoke tests
 │   ├── test_models.py        # Implemented shared-record checks
-│   ├── test_simulator.py     # Transfer and single-cloudlet event tests
+│   ├── test_simulator.py     # Transfer, multi-cloudlet, and event tests
 │   ├── test_simulation_helpers.py  # Service-time and scheduling helper tests
+│   ├── test_event_ordering.py      # Event priority checks
+│   ├── test_measurement.py         # Warm-up, cohort, and stopping checks
+│   ├── test_engine_invariants.py   # Counts, lifecycle, and transfer checks
 │   ├── test_policies.py      # Implemented RR/JSQ/P2C checks
 │   ├── test_workload.py      # Implemented generator checks
-│   ├── test_metrics.py       # Not implemented yet
+│   ├── test_metrics.py       # Implemented metrics checks
 │   └── test_experiments.py   # Not implemented yet
 ├── results/                 # Generated; ignore bulk outputs in Git
 └── report/
@@ -468,8 +478,9 @@ Split by stable module boundaries so all three people can work in parallel witho
 
 Current coverage includes setup, policy, task-generation, simulator-helper, single-cloudlet, multi-cloudlet event, measurement, and engine-invariant tests. Validation and end-to-end aggregation tests are not ready yet.
 
-- [ ] Pass the deterministic tests in Section 8.
-- [ ] Run M/M/1 validation before interpreting any policy comparison.
+- [x] Pass the deterministic tests in Section 8.
+- [x] Run M/M/1 validation before interpreting any policy comparison.
+- [x] Investigate the 7.0% waiting and 6.0% response errors at `rho=0.85`; longer warm-up/sample reduced them below 4%.
 - [ ] Run a short full-pipeline smoke test.
 - [ ] Pilot the lowest and highest required arrival rates; examine warm-up sensitivity and seed variability.
 - [ ] Increase warm-up/sample sizes if estimates are unstable; freeze the settings before the final matrix.
