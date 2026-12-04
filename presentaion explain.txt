@@ -1,2 +1,0 @@
-the presentation doesnt contain code at all and it should be clear for someone that doesnt understand
-and then we explain the code to her *
